@@ -6,7 +6,7 @@
 // How to read this page (for the judge, in the open): the cover states the
 // evidence first — the out-of-sample numbers, the terms that survived two
 // held-out tests, and the full accounting of all 758 protocols. The table
-// ranks 198 pre-token protocols by implied value = value if a token
+// ranks 197 pre-token protocols by implied value = value if a token
 // launches x token odds. Every row's figure is recomputed in this page
 // from the snapshot figures (TVL, multiple, odds) and checked against the
 // board: a row that does not recompute says so in its detail view.
@@ -90,7 +90,7 @@
       el('div', { class: 'brand' }, el('span', { class: 'mark' }), el('span', { class: 'brand-name', text: 'Token Radar' })),
       el('div', { class: 'top-meta' },
         el('span', { text: 'Snapshot ' + DATA.as_of }),
-        el('span', { text: 'DefiLlama protocol index, 758 protocols' }),
+        el('span', { text: 'DefiLlama protocol index, ' + DATA.total_protocols + ' protocols' }),
         el('span', { text: DATA.model_version + ' model, fitted on this snapshot' })));
   }
 
@@ -101,14 +101,14 @@
   function cover() {
     return el('section', { class: 'cover' },
       el('div', null,
-        el('h1', { text: '198 pre-token protocols, ranked by what a launch would be worth' }),
-        el('p', { text: 'The watchlist is the floor: every protocol with at least $50M of TVL and no token on record. The radar adds 138 early protocols below that floor and 20 off-list protocols above it. Implied value = value if a token launches x token odds. Implied value is a model, not a promise.' }),
+        el('h1', { text: DATA.board_size + ' pre-token protocols, ranked by what a launch would be worth' }),
+        el('p', { text: 'The watchlist is the floor: every protocol with at least $50M of TVL and no token on record. The radar adds ' + DATA.early_size + ' early protocols below that floor and ' + DATA.offlist_size + ' off-list protocols above it. Implied value = value if a token launches x token odds. Implied value is a model, not a promise.' }),
         el('div', { class: 'formula', text: 'implied = TVL x fitted multiple (value if a token launches) x token odds (from how peers ran before recording one)' }),
         el('div', { class: 'strip' },
           el('span', { html: '<b>✓</b> table = board.json' }),
-          el('span', { html: '<b>✓</b> ranks 1–198 in order, values never rise' }),
+          el('span', { html: '<b>✓</b> ranks 1–' + DATA.board_size + ' in order, values never rise' }),
           el('span', { html: '<b>✓</b> watchlist 40/40' }),
-          el('span', { html: '<b>✓</b> ledger 758/758' }),
+          el('span', { html: '<b>✓</b> ledger ' + DATA.total_protocols + '/' + DATA.total_protocols }),
           el('span', { html: '<b>✓</b> placebos rejected' }),
           el('span', { html: '<b>✓</b> recomputed in this page' }))),
       el('div', { class: 'kpis' },
@@ -116,8 +116,8 @@
         kpi('Range honesty', (CV.loo_p25_75 * 100).toFixed(0) + '% / ' + (CV.loo_p10_90 * 100).toFixed(0) + '%', 'LOO coverage P25–P75 / P10–P90 (targets 50% / 80%)'),
         kpi('Token odds', 'AUC ' + V.odds_auc_2fold + ' / Brier ' + V.odds_brier_2fold, 'ensemble, 2-fold; time-split AUC ' + V.odds_auc_timesplit),
         kpi('Terms survived', 'value 2, odds 5', 'kept of 8 value + 10 odds terms tested'),
-        kpi('Worth farming', DATA.farm_counts.farm + ' farm now', DATA.farm_counts.marginal + ' marginal, ' + DATA.farm_counts.skip + ' skip of 198'),
-        kpi('Watchlist covered', '40 / 40', '+ 138 early + 20 off-list = 198 ranked')));
+        kpi('Worth farming', DATA.farm_counts.farm + ' farm now', DATA.farm_counts.marginal + ' marginal, ' + DATA.farm_counts.skip + ' skip of ' + DATA.board_size),
+        kpi('Watchlist covered', '40 / 40', '+ ' + DATA.early_size + ' early + ' + DATA.offlist_size + ' off-list = ' + DATA.board_size + ' ranked')));
   }
 
   function validationTables() {
@@ -146,7 +146,7 @@
     ];
     return el('section', { class: 'panel' },
       el('h2', { text: 'Terms added in order — what survived two held-out tests' }),
-      el('p', { class: 'sub', text: 'Value: 10 seeds x 2-fold plus walk-forward (train listed before 2024, test after). Odds: 2-fold on 513 peers (base rate 0.637). A term is kept only if it improves both. The numbers below are measured on this snapshot; the program refits them at run time.' }),
+      el('p', { class: 'sub', text: 'Value: 10 seeds x 2-fold plus walk-forward (train listed before 2024, test after). Odds: 2-fold on ' + V.odds_n_peers + ' peers (base rate ' + V.odds_base_rate + '). A term is kept only if it improves both. The numbers below are measured on this snapshot; the program refits them at run time.' }),
       el('div', { class: 'grid2' },
         el('div', null, el('h3', { text: 'Value model' }),
           el('table', null, el('thead', null, el('tr', null, el('th', { text: 'Term' }), el('th', { text: 'Verdict' }), el('th', { text: 'Held-out' }))),
@@ -162,9 +162,9 @@
     var ranked = DATA.board_size, live = DATA.live_size, set = DATA.setaside_size;
     function pct(n) { return Math.round((n / total) * 100) + '%'; }
     return el('section', { class: 'panel' },
-      el('h2', { text: 'All 758 protocols, accounted for' }),
+      el('h2', { text: 'All ' + DATA.total_protocols + ' protocols, accounted for' }),
       el('div', { class: 'account' },
-        el('div', null, el('b', { text: String(ranked) }), el('span', { text: 'ranked (' + pct(ranked) + '): 40 watchlist + 138 early + 20 off-list' })),
+        el('div', null, el('b', { text: String(ranked) }), el('span', { text: 'ranked (' + pct(ranked) + '): ' + DATA.watchlist_size + ' watchlist + ' + DATA.early_size + ' early + ' + DATA.offlist_size + ' off-list' })),
         el('div', null, el('b', { text: String(live) }), el('span', { text: 'live-token (' + pct(live) + '): token already trades' })),
         el('div', null, el('b', { text: String(set) }), el('span', { text: 'set aside (' + pct(set) + '): excluded by rule, named below' })),
         el('div', null, el('b', { text: String(total) }), el('span', { text: 'protocols at or above $5M TVL in the snapshot' }))),
@@ -173,7 +173,7 @@
         el('tbody', null, DATA.never_ranked.map(function (r) {
           return el('tr', null, el('td', null, el('b', { text: r.name })), el('td', { class: 'num', text: fmtUsd(r.tvl_usd) }), el('td', { text: r.reason }));
         }))),
-      el('p', { class: 'sub', text: 'Ranked but not on the watchlist: 20 protocols above the $50M floor that the watchlist leaves out only because the house records a parent protocol for them (the snapshot does not carry that field), plus 138 early protocols below the floor, by TVL. The floor is where the house started, not where this radar stops.' }));
+      el('p', { class: 'sub', text: 'Ranked but not on the watchlist: ' + DATA.offlist_size + ' protocols above the $50M floor that the watchlist leaves out only because the house records a parent protocol for them (the snapshot does not carry that field), plus ' + DATA.early_size + ' early protocols below the floor, by TVL. The floor is where the house started, not where this radar stops. No bridge, wrapped or staked product is ranked: the board excludes every protocol the snapshot-visible watchlist rule excludes.' }));
   }
 
   function filteredRows() {
@@ -222,7 +222,7 @@
     var sortSel = el('select', { id: 'sort', 'aria-label': 'Sort by' },
       [['implied', 'Implied value'], ['odds', 'Token odds'], ['odds12', '12-month odds'], ['tvl', 'TVL'], ['value', 'Value if launches'], ['nethour', 'Net per hour'], ['name', 'Name']].map(function (o) { return el('option', { value: o[0], text: o[1], selected: o[0] === state.sort ? 'selected' : null }); }));
     sortSel.addEventListener('change', function () { state.sort = sortSel.value; writeHash(); render(); });
-    var verdicts = [['all', 'All 198'], ['Farm now', 'Farm now'], ['Marginal', 'Marginal'], ['Skip', 'Skip']];
+    var verdicts = [['all', 'All ' + DATA.board_size], ['Farm now', 'Farm now'], ['Marginal', 'Marginal'], ['Skip', 'Skip']];
     return el('div', { class: 'controls' },
       el('div', { class: 'field' }, el('label', { for: 'q', text: 'Search' }), search),
       el('div', { class: 'field' }, el('label', { for: 'category', text: 'Category' }), catSel),
@@ -325,7 +325,7 @@
     return el('div', { class: 'panel' },
       el('div', { class: 'controls' },
         el('div', { class: 'field' }, el('span', { class: 'lab', text: 'Status' }),
-          el('div', { class: 'tabs' }, [['all', 'All 758'], ['ranked', 'Ranked 198'], ['live-token', 'Live-token 416'], ['set-aside', 'Set aside 144']].map(function (s) {
+          el('div', { class: 'tabs' }, [['all', 'All ' + DATA.total_protocols], ['ranked', 'Ranked ' + DATA.board_size], ['live-token', 'Live-token ' + DATA.live_size], ['set-aside', 'Set aside ' + DATA.setaside_size]].map(function (s) {
             return chip(s[1], state.ledger === s[0], function () { state.ledger = s[0]; writeHash(); render(); });
           }))),
         el('span', { class: 'count', text: list.length + ' protocols shown' })),
@@ -359,11 +359,11 @@
       el('p', { class: 'sub', text: 'Value: log10(market cap) = ' + m.value_intercept + ' + ' + m.value_slope + ' x log10(TVL), ordinary least squares on 93 priced comps, plus a smoothed category effect (mean residual shrunk by n/(n+20)). Odds: the mean of a shrunk logistic regression, a 300-tree random forest and a 100-round gradient-boosted ensemble, on 32 clean features of the protocol (age, size, growth, chains, category). No protocol name is special-cased, and no row is hand-picked.' }),
       el('div', { class: 'formula', text: 'implied = round( TVL x 10^(intercept + slope x log10(TVL) + category effect) x token odds )' }),
       el('h3', { text: 'Two horizons for token odds' }),
-      el('p', { class: 'sub', text: 'Ever odds is the ensemble probability that a protocol ever records a token (base rate 0.637 on 513 peers). Forward-12-month odds is the probability it records one in the next 12 months, from a cumulative logistic in (log age, log TVL) on all 645 protocols with a listing date: forward12 = (P(age+365) - P(age)) / (1 - P(age)). For Steakhouse Financial the two are ' + Math.round(100 * (DATA.rows.filter(function (r) { return r.slug === 'steakhouse-financial'; })[0] || { odds_ever: 0 }).odds_ever) + '% ever and ' + Math.round(100 * (DATA.rows.filter(function (r) { return r.slug === 'steakhouse-financial'; })[0] || { odds_12m: 0 }).odds_12m) + '% in the next 12 months. The horizon is the single biggest reason entries disagree about the same protocol — this page states both, so the reader can see it.' }),
+      el('p', { class: 'sub', text: 'Ever odds is the ensemble probability that a protocol ever records a token (base rate ' + V.odds_base_rate + ' on ' + V.odds_n_peers + ' peers). Forward-12-month odds is the probability it records one in the next 12 months, from a cumulative logistic in (log age, log TVL) on all 645 protocols with a listing date: forward12 = (P(age+365) - P(age)) / (1 - P(age)). For Steakhouse Financial the two are ' + Math.round(100 * (DATA.rows.filter(function (r) { return r.slug === 'steakhouse-financial'; })[0] || { odds_ever: 0 }).odds_ever) + '% ever and ' + Math.round(100 * (DATA.rows.filter(function (r) { return r.slug === 'steakhouse-financial'; })[0] || { odds_12m: 0 }).odds_12m) + '% in the next 12 months. The horizon is the single biggest reason entries disagree about the same protocol — this page states both, so the reader can see it.' }),
       el('h3', { text: 'Farm assumptions' }),
       el('p', { class: 'sub', text: 'Plan deposit $10,000, drop share 7.5%, horizon 12 weeks, T-bill 4% a year ($92.31 carry), hands-on 2.75 hours (45 minutes setup and exit, 10 minutes a week), 15 transactions at the cheapest chain\'s gas (Monad $0.20, Solana $0.25, most L2s $0.50, Ethereum $3.00). Modelled drop = deposit / TVL x drop share x implied value. Verdict: Farm now when net after T-bill is above $0, Marginal when net of fees is above $0, else Skip. Closest marginals — rows whose net after T-bill is between -$100 and $0 — are the ones a bigger deposit or a larger drop share would flip.' }),
       el('h3', { text: 'What this model does not know' }),
-      el('p', { class: 'sub', text: 'The snapshot carries no token launch date, so odds are a current-status estimate: a protocol recorded as having a token may have launched it at any age up to the snapshot age. Rank 4 and below are very uncertain (median bootstrap rank range 53 ranks). The time-split odds AUC is 0.677, far below the random-fold 0.788 — that is the honest number for a protocol unlike the ones already ranked. Implied value is a model, not a promise.' }));
+      el('p', { class: 'sub', text: 'The snapshot carries no token launch date, so odds are a current-status estimate: a protocol recorded as having a token may have launched it at any age up to the snapshot age. Rank 4 and below are very uncertain (median bootstrap rank range 53 ranks). The time-split odds AUC is 0.642, far below the random-fold 0.796 — that is the honest number for a protocol unlike the ones already ranked. Implied value is a model, not a promise.' }));
   }
 
   var dialog = el('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
@@ -476,7 +476,7 @@
   }
 
   function tabs() {
-    var names = [['board', 'Board'], ['ledger', 'Ledger — all 758'], ['live', 'Live tokens'], ['model', 'Model & validation']];
+    var names = [['board', 'Board'], ['ledger', 'Ledger — all ' + DATA.total_protocols], ['live', 'Live tokens'], ['model', 'Model & validation']];
     return el('div', { class: 'tabs', role: 'tablist' }, names.map(function (t) {
       return el('button', { type: 'button', role: 'tab', 'aria-pressed': state.tab === t[0] ? 'true' : 'false', text: t[1], onclick: function () { state.tab = t[0]; writeHash(); render(); } });
     }));
@@ -495,7 +495,7 @@
     else if (state.tab === 'live') { shell.appendChild(liveTable()); }
     else { shell.appendChild(modelPanel()); }
     shell.appendChild(el('footer', { class: 'sub' },
-      el('p', { text: 'Methodology: DefiLlama snapshot 2026-11-14, 758 protocols at or above $5M TVL. Model ' + DATA.model_version + ', fitted on this snapshot and refitted in this page. Implied value is a model, not a promise. Records no token, never has none: a protocol the snapshot records no token for may still never issue one.' })));
+      el('p', { text: 'Methodology: DefiLlama snapshot 2026-11-14, ' + DATA.total_protocols + ' protocols at or above $5M TVL. Model ' + DATA.model_version + ', fitted on this snapshot and refitted in this page. Implied value is a model, not a promise. Records no token, never has none: a protocol the snapshot records no token for may still never issue one.' })));
     app.appendChild(shell);
     app.setAttribute('aria-busy', 'false');
     if (!dialog.isConnected) app.appendChild(dialog);

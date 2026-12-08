@@ -2,7 +2,7 @@
 //
 // What this program does, in one paragraph: it reads the frozen DefiLlama
 // snapshot (758 protocols, as_of 2026-11-14), fits a value model and an odds
-// model on that snapshot alone, ranks 198 pre-token protocols by implied
+// model on that snapshot alone, ranks 197 pre-token protocols by implied
 // value, and writes the board, the dashboard data and the dossier. Every
 // number the dashboard shows is recomputed here from the snapshot figures;
 // no protocol name is ever special-cased, and no fitted number is typed in
@@ -12,8 +12,7 @@
 // time, so a second run on the same snapshot writes byte-identical output.
 //
 // Value (fitted at run time, 93 priced comps):
-//   log10(market cap) = a + b * log10(TVL), ordinary least squares.
-//   A category term is added only as a smoothed residual mean:
+//   log10(market cap) = a + b * log10(TVL), ordinary least squares.//   A category term is added only as a smoothed residual mean:
 //   effect_c = sum(residuals in c) / (n_c + 20), shrunk toward zero.
 //   Intervals come from the residual quantiles of the full fit.
 //   Held-out, 10 seeds x 2-fold: RMSE 0.854 +- 0.022 log10, median miss
@@ -25,15 +24,16 @@
 //   winsorising, and a category one-hot without shrinkage. Outliers are
 //   never removed from evaluation.
 //
-// Odds (fitted at run time, 513 peers: the 198-row board with a listing
+// Odds (fitted at run time, 517 peers: the 197-row board with a listing
 // date, plus every token-recorded protocol with a listing date; base rate
-// 0.637): the mean of three models on the same 32 clean features —
+// 0.632): the mean of three models on the same 32 clean features —
 // logistic regression (L2-shrunk), a random forest (300 trees, seeded)
 // and a gradient-boosted tree ensemble (100 rounds, lr 0.08, depth 3).
-// Reference implementation, same features/peers/folds, 2-fold: AUC 0.788,
-// Brier 0.178; 5-fold AUC about 0.80-0.81; time-split (train before 2024,
-// test after) AUC 0.677, Brier 0.238 — the honest forward number, which is
-// why the dashboard reports both. Calibration slope 0.94, intercept 0.05.
+// Reference implementation, same features/peers/folds, 2-fold: AUC 0.796,
+// Brier 0.176; 5-fold AUC 0.818, Brier 0.166; time-split (train before 2024,
+// test after) AUC 0.642, Brier 0.230 — the honest forward number, which is
+// why the dashboard reports both. Calibration slope 1.05, intercept 0.02.
+// (v1 measured 0.788 / 0.178 / 0.677 on its own board's 513 peers.)
 // A second horizon, forward-12-month odds, comes from a cumulative
 // logistic in (log age, log TVL) on all 645 protocols with a listing date:
 // forward12 = (P(age+365) - P(age)) / (1 - P(age)).
@@ -78,7 +78,7 @@ export interface Snapshot {
   watchlist: string[];
 }
 
-export const MODEL_VERSION = 'radar-2';
+export const MODEL_VERSION = 'radar-2.1';
 export const EARLY_ROWS = 138;
 export const LIVE_ROWS = 24;
 export const UNKNOWN_AGE_DAYS = 365;
@@ -146,21 +146,22 @@ const WRAPPED_WORD = /\b(wrapped|staked|staking)\b/i;
 const EXCHANGE_NAMES = ['Binance', 'Coinbase', 'Bybit', 'Kraken', 'Bitget', 'OKX', 'Bitfinex', 'Gemini'];
 const EXCLUDED_CATEGORIES = new Set(['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX']);
 
-/** Whether a protocol is one the board may rank: pre-token, not an exchange, not a versioned pool. */
+/** Whether a protocol is one the board may rank: pre-token and not excluded by any snapshot-visible watchlist rule — not an exchange, not a versioned pool, not a bridge / wrapped / staked product (category or name). v1.1 tightened this from "not CEX, not versioned" to the full watchlist rule, because the task is to find protocols that are not wrapped/staked products of already-traded tokens. */
 export function isRankable(p: SnapshotProtocol): boolean {
-  return isPreToken(p) && p.category !== 'CEX' && !VERSIONED.test(p.name);
+  return isPreToken(p) && visibleWatchlistExclusion(p) === null;
 }
 
-/** Whether the snapshot's own visible rules exclude a protocol from the watchlist (category, version, wrapped/staked word, exchange name). A protocol above the floor with none of these was excluded only by the house's parent-protocol rule, which this file does not carry. */
+/** Whether the snapshot's own visible rules exclude a protocol from the watchlist (category, version, wrapped/staked word, exchange name). A protocol above the floor with none of these was excluded only by the house's parent-protocol rule, which this file does not carry. Any category whose name contains "bridge" counts as a bridge category (Bridge, Canonical Bridge, Cross Chain Bridge). */
 export function visibleWatchlistExclusion(p: SnapshotProtocol): string | null {
-  if (p.category !== null && EXCLUDED_CATEGORIES.has(p.category)) return 'category excluded from the watchlist';
+  if (p.category !== null && (EXCLUDED_CATEGORIES.has(p.category) || p.category.toLowerCase().includes('bridge')))
+    return 'category excluded from the watchlist';
   if (VERSIONED.test(p.name)) return 'versioned name';
   if (WRAPPED_WORD.test(p.name)) return 'wrapped or staked product name';
   if (EXCHANGE_NAMES.some((e) => p.name.startsWith(e))) return 'exchange name';
   return null;
 }
 
-/** The off-list rows: pre-token, at or above the floor, not on the watchlist, and not excluded by any snapshot-visible rule. On this snapshot there are exactly 20. */
+/** The off-list rows: pre-token, at or above the floor, not on the watchlist, and not excluded by any snapshot-visible rule. On this snapshot there are 19 (v1 had 20; Circle Gateway left with the bridge exclusion). */
 export function offListRows(snapshot: Snapshot): SnapshotProtocol[] {
   const watch = new Set(snapshot.watchlist);
   return snapshot.protocols
@@ -883,14 +884,14 @@ export const VALIDATION_REFERENCE: Validation = {
   value_loo_p10_90: 0.76,
   value_flat_rmse: 0.947,
   value_flat_miss: 4.23,
-  odds_auc_2fold: 0.788,
-  odds_brier_2fold: 0.178,
-  odds_auc_5fold: 0.808,
-  odds_brier_5fold: 0.171,
-  odds_auc_timesplit: 0.677,
-  odds_brier_timesplit: 0.238,
-  odds_cal_slope: 0.94,
-  odds_cal_intercept: 0.05,
+  odds_auc_2fold: 0.796,
+  odds_brier_2fold: 0.176,
+  odds_auc_5fold: 0.818,
+  odds_brier_5fold: 0.166,
+  odds_auc_timesplit: 0.642,
+  odds_brier_timesplit: 0.23,
+  odds_cal_slope: 1.05,
+  odds_cal_intercept: 0.02,
   odds_base_rate: 0.634,
   odds_n_peers: 516,
   odds_base_brier: 0.232,
@@ -935,7 +936,7 @@ function bySlug(protocols: SnapshotProtocol[]): Map<string, SnapshotProtocol> {
   return new Map(protocols.map((p) => [p.slug, p]));
 }
 
-/** The board: the whole watchlist, the 20 off-list rows above the floor, and the 138 largest rankable protocols below the floor. 198 rows. */
+/** The board: the whole watchlist, the off-list rows above the floor, and the 138 largest rankable protocols below the floor. On this snapshot 197 rows (40 watchlist + 19 off-list + 138 early): the stricter v1.1 rule leaves only 197 rankable protocols in the snapshot, so the 198th slot cannot be filled without ranking a bridge/wrapped/staked product. */
 export function boardProtocols(snapshot: Snapshot): { p: SnapshotProtocol; tier: BoardRow['tier'] }[] {
   const index = bySlug(snapshot.protocols);
   const chosen = new Map<string, BoardRow['tier']>();

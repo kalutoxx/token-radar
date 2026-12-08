@@ -1,11 +1,21 @@
+[![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01)
+[![rank](https://make.fun/badge/token-radar-01/kalutoxx/token-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard)
+[![reward](https://make.fun/badge/token-radar-01/kalutoxx/token-radar/reward.svg)](https://make.fun/bounty/token-radar-01)
+
 # Token Radar
 
-198 pre-token protocols, ranked by what a token launch would be worth.
+197 pre-token protocols, ranked by what a token launch would be worth.
 
 Implied value = value if a token launches x token odds. The watchlist is the
 floor: every protocol with at least $50M of TVL and no token on record. The
-radar adds 138 early protocols below that floor and 20 off-list protocols
+radar adds 138 early protocols below that floor and 19 off-list protocols
 above it. Implied value is a model, not a promise.
+
+No bridge, wrapped or staked product is ranked: the board applies the
+snapshot's own watchlist rule to every row, so bridges, canonical bridges,
+liquid staking / liquid restaking, versioned pools and wrapped/staked names
+are set aside. Only 197 protocols pass that rule on this snapshot, so the
+board has 197 rows, not 198.
 
 ## Run
 
@@ -28,8 +38,8 @@ are byte-identical. Runtime is about 4 seconds.
   shrunk by n/(n+20)). Intervals from leave-one-out residual quantiles.
 - **Odds:** the mean of a shrunk logistic regression, a 300-tree random
   forest and a 100-round gradient-boosted ensemble, on 32 clean features
-  (age, size, growth, chains, category). Peers: the 198-row board plus all
-  token-recorded protocols with a listing date (513 peers, base rate 0.637).
+  (age, size, growth, chains, category). Peers: the 197-row board plus all
+  token-recorded protocols with a listing date (517 peers, base rate 0.632).
   Two horizons are reported: ever, and forward-12-month from a cumulative
   logistic in (log age, log TVL).
 - **Farm:** plan deposit $10,000, drop share 7.5%, horizon 12 weeks, T-bill
@@ -46,10 +56,10 @@ are byte-identical. Runtime is about 4 seconds.
 | Value, 10-seed 2-fold | RMSE 0.857 ± 0.041, median miss x3.44 (flat 0.25xTVL: RMSE 0.947, miss x4.23) |
 | Value, walk-forward 2024 | RMSE 0.922, miss x3.48 |
 | Value, LOO interval coverage | P25–P75 49%, P10–P90 80% (targets 50% / 80%) |
-| Odds, 2-fold | AUC 0.788, Brier 0.178 |
-| Odds, 5-fold | AUC ~0.80–0.81 |
-| Odds, time-split (train before 2024) | AUC 0.677, Brier 0.238 — the honest forward number |
-| Odds, calibration | slope 0.94, intercept 0.05 |
+| Odds, 2-fold | AUC 0.796, Brier 0.176 |
+| Odds, 5-fold | AUC 0.818, Brier 0.166 |
+| Odds, time-split (train before 2024) | AUC 0.642, Brier 0.230 — the honest forward number |
+| Odds, calibration | slope 1.05, intercept 0.02 |
 
 Terms are kept only if they improve both held-out tests. Rejected: age,
 7-day growth and chain count as value terms; quadratic logTVL and piecewise
@@ -60,18 +70,18 @@ held-out number.
 
 ## Results on the 2026-11-14 snapshot
 
-- Top 5 implied: Steakhouse Financial $24.3M, Sentora Curator $23.9M,
-  Polymarket International $22.8M, Veda $21.4M, Gauntlet $20.5M.
-- Farm: 46 farm now, 143 marginal, 9 skip of 198.
-- Accounting: 758 = 198 ranked + 416 live-token + 144 set aside.
+- Top 5 implied: Sentora Curator $24.1M, Steakhouse Financial $23.0M,
+  Polymarket International $22.2M, Veda $20.6M, Gauntlet $19.8M.
+- Farm: 56 farm now, 129 marginal, 12 skip of 197.
+- Accounting: 758 = 197 ranked + 416 live-token + 145 set aside.
 
 ## Files
 
 - `main.ts` — entry point (Node 22, stdlib only)
 - `lib/model.ts` — value, odds, farm, bootstrap, board, ledger
 - `vendor/makefun-board.ts` — kit library, verbatim
-- `dashboard/` — static page, no network (index.html, app.css, app.js; 45,504 bytes total)
-- `screenshots/` — board, protocol detail (Steakhouse Financial), filtered view (Farm now, sorted by net/hour)
+- `dashboard/` — static page, no network (index.html, app.css, app.js)
+- `screenshots/` — board, protocol detail (Sentora Curator), filtered view (Farm now, sorted by net/hour)
 - `BUILD_NOTES.md` — build log, validation numbers, kit check results
 
 ## License
