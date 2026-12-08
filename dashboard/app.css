@@ -10,6 +10,7 @@ h2{font-size:20px;font-weight:650}h3{font-size:16px;font-weight:650}
 p{margin:0}button,input,select{font:inherit;color:inherit}button{cursor:pointer}
 a{color:var(--accent)}.num{font-family:var(--fn);font-variant-numeric:tabular-nums;white-space:nowrap}
 .sub{color:var(--muted);font-size:13px}.pos{color:var(--farm)}.neg{color:var(--negative)}
+.odds-hi{color:var(--farm)}.odds-mid{color:var(--amber)}.odds-lo{color:var(--negative)}
 .skip{position:absolute;left:-9999px;top:0;padding:8px 16px;background:var(--surface);border:1px solid var(--border);z-index:20}
 .skip:focus{left:16px;top:16px}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .shell{max-width:1320px;margin:0 auto;padding:24px 32px 48px}
@@ -40,7 +41,7 @@ tbody tr[data-selected="true"]{background:var(--surface2)}
 .badge.off{color:var(--amber)}.badge.early{color:var(--muted)}
 .bar{height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin-bottom:3px}
 .bar i{display:block;height:100%;background:var(--accent)}
-.verdict{font-weight:650}.verdict.farm{color:var(--farm)}.verdict.marg{color:var(--marg)}.verdict.skip{color:var(--skip)}
+.verdict{font-weight:650}.verdict.farm{color:var(--farm)}.verdict.marg{color:var(--marg)}.verdict.skip{color:var(--negative)}
 .controls{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:16px}
 .field{display:flex;flex-direction:column;gap:4px}.field label,.field .lab{font-size:12px;color:var(--muted)}
 input,select{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:7px 10px;color:var(--ink)}

@@ -55,6 +55,8 @@
     return { vif: vif, imp: imp, ok: vif === row.value_if_launches_usd && imp === row.implied_value_usd };
   }
   function verdictClass(v) { return v === 'Farm now' ? 'farm' : v === 'Marginal' ? 'marg' : 'skip'; }
+  // Token-odds status colour: >=50% green, 30-49% amber, <30% red.
+  function oddsClass(p) { return p >= 0.5 ? 'odds-hi' : p >= 0.3 ? 'odds-mid' : 'odds-lo'; }
   function tierBadge(t) { return t === 'WATCHLIST' ? '' : t === 'OFF-LIST' ? ' off' : ' early'; }
 
   function readHash() {
@@ -284,8 +286,8 @@
         el('td', { class: 'num', text: fmtUsd(r.tvl_usd) }),
         el('td', { class: 'num ' + gc, text: growth }),
         el('td', { class: 'num', text: fmtAge(r.age_days) }),
-        el('td', null, el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.round(r.odds_ever * 100) + '%' })), el('span', { class: 'num', text: Math.round(r.odds_ever * 100) + '%' })),
-        el('td', { class: 'num', text: Math.round(r.odds_12m * 100) + '%' }),
+        el('td', null, el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.round(r.odds_ever * 100) + '%' })), el('span', { class: 'num ' + oddsClass(r.odds_ever), text: Math.round(r.odds_ever * 100) + '%' })),
+        el('td', { class: 'num ' + oddsClass(r.odds_12m), text: Math.round(r.odds_12m * 100) + '%' }),
         el('td', { class: 'num', text: fmtUsd(r.value_if_launches_usd) }),
         el('td', null, el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(3, Math.round((r.implied_value_usd / max) * 100)) + '%' })),
           el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) }),
@@ -429,8 +431,8 @@
         el('div', null, el('span', { text: 'TVL' }), el('b', { class: 'num', text: fmtUsd(row.tvl_usd) })),
         el('div', null, el('span', { text: 'Fitted multiple' }), el('b', { class: 'num', text: 'x' + row.value_multiple.toFixed(3) })),
         el('div', null, el('span', { text: 'Value if it launches' }), el('b', { class: 'num', text: fmtUsd(row.value_if_launches_usd) })),
-        el('div', null, el('span', { text: 'Token odds (ever)' }), el('b', { class: 'num', text: Math.round(row.odds_ever * 100) + '%' })),
-        el('div', null, el('span', { text: 'Token odds (next 12 months)' }), el('b', { class: 'num', text: Math.round(row.odds_12m * 100) + '%' })),
+        el('div', null, el('span', { text: 'Token odds (ever)' }), el('b', { class: 'num ' + oddsClass(row.odds_ever), text: Math.round(row.odds_ever * 100) + '%' })),
+        el('div', null, el('span', { text: 'Token odds (next 12 months)' }), el('b', { class: 'num ' + oddsClass(row.odds_12m), text: Math.round(row.odds_12m * 100) + '%' })),
         el('div', null, el('span', { text: 'Implied value' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) })),
         el('div', null, el('span', { text: 'Implied P25–P75' }), el('b', { class: 'num', text: fmtUsd(row.implied_p25) + ' – ' + fmtUsd(row.implied_p75) })),
         el('div', null, el('span', { text: 'Implied P10–P90' }), el('b', { class: 'num', text: fmtUsd(row.implied_p10) + ' – ' + fmtUsd(row.implied_p90) }))),
@@ -444,16 +446,16 @@
       el('p', { class: 'sub', text: 'Nearest by TVL, same category first. Held-out miss is the leave-one-out miss of the size curve for that peer.' })));
     var f = row.farm;
     dialog.appendChild(el('section', { class: 'detail-section' },
-      el('h3', { text: 'Farm verdict: ' + f.verdict }),
+      el('h3', null, 'Farm verdict: ', el('span', { class: 'verdict ' + verdictClass(f.verdict), text: f.verdict })),
       el('p', { class: 'sub', text: f.verdict === 'Farm now' ? 'The modelled drop covers fees and the T-bill carry on a $10,000 plan.' : f.verdict === 'Marginal' ? 'The modelled drop covers fees but not the T-bill carry — farm it only if your size beats the plan or the drop share is larger than assumed.' : 'The modelled drop does not cover fees — do not farm this one on the $10,000 plan.' }),
       el('div', { class: 'equation' },
         el('div', null, el('span', { text: 'At risk' }), el('b', { class: 'num', text: fmtUsd(f.deposit) })),
         el('div', null, el('span', { text: 'Fees (15 tx, ' + f.cheapestChain + ')' }), el('b', { class: 'num', text: '$' + f.fees.toFixed(2) })),
         el('div', null, el('span', { text: 'Modelled drop' }), el('b', { class: 'num', text: '$' + f.modelledDrop.toFixed(2) })),
-        el('div', null, el('span', { text: 'Net of fees' }), el('b', { class: 'num', text: '$' + f.netOfFees.toFixed(2) })),
-        el('div', null, el('span', { text: 'Net after T-bill' }), el('b', { class: 'num', text: '$' + f.netAfterTbill.toFixed(2) })),
+        el('div', null, el('span', { text: 'Net of fees' }), el('b', { class: 'num ' + (f.netOfFees >= 0 ? 'pos' : 'neg'), text: '$' + f.netOfFees.toFixed(2) })),
+        el('div', null, el('span', { text: 'Net after T-bill' }), el('b', { class: 'num ' + (f.netAfterTbill >= 0 ? 'pos' : 'neg'), text: '$' + f.netAfterTbill.toFixed(2) })),
         el('div', null, el('span', { text: 'Hands-on' }), el('b', { class: 'num', text: f.handsOnHours + ' hours' })),
-        el('div', null, el('span', { text: 'Net per hour' }), el('b', { class: 'num', text: '$' + f.netPerHour.toFixed(2) })),
+        el('div', null, el('span', { text: 'Net per hour' }), el('b', { class: 'num ' + (f.netPerHour >= 0 ? 'pos' : 'neg'), text: '$' + f.netPerHour.toFixed(2) })),
         el('div', null, el('span', { text: 'Break-even drop share' }), el('b', { class: 'num', text: (f.breakEvenDropShare * 100).toFixed(1) + '%' }))),
       el('p', { class: 'sub', text: 'Modelled drop = $10,000 / TVL x 7.5% x implied value. Exit trigger: stop adding if TVL falls below ' + fmtUsd(f.exitTvl) + ' (15% below the snapshot).' }),
       el('h3', { text: 'Sensitivity' }),

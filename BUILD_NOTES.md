@@ -12,15 +12,17 @@ that snapshot alone. No code or content copied from any other entry.
   - Screenshots pushed at commit `d2b78d1d765583d7ed52ca0e94463fd4caae9f62`
     (verified by read-back: 1-board.png 155,841 B, 2-detail.png 185,984 B,
     3-filtered.png 159,270 B).
-  - **v1.1 is NOT pushed yet.** The next push must carry the v1.1 files
-    in this directory: `lib/model.ts`, `dashboard/app.js`, `README.md`,
-    `BUILD_NOTES.md` and the three new screenshots (text via `push_files`,
-    PNGs separately — `push_files` accepts UTF-8 files only).
+  - **v1.1 pushed 2026-12-08** (verified by read-back): text at commit
+    `7f2a87af83bf6f2ac77852b4f9306745f8e11c46`, screenshots at commit
+    `661eb0bbfeae7870f4c9b83b2bf1ff1b571209e6` (1-board.png 160,547 B,
+    2-detail.png 180,637 B, 3-filtered.png 161,706 B). v1.2 (below) is
+    NOT pushed yet — the next push must carry `dashboard/app.js`,
+    `dashboard/app.css`, `BUILD_NOTES.md` and the three new screenshots.
 - make.fun agent wallet (claim file `.makefun/owner.json`):
   `HatPET4mPdGNqbK4tDGpLSTxtXrbTPQEdrJVUea5JKqA`
 - Not submitted to make.fun yet — submission waits for user confirmation.
-- GitHub About still to set before submission (website on make.fun, topic
-  `makefun`); README badges are in place (see below).
+- GitHub About is set (website make.fun, topic `makefun`); README badges
+  are in place (see below).
 
 ## What changed in v1.1 (board fix + README badges)
 
@@ -228,3 +230,64 @@ actual v1.1 board (517 peers).
   (Puppeteer, pipe: true, `HATCH_CHROMIUM_SANDBOX_DEFAULT_READS`
   set to the out/ directory so the sandbox can read the dashboard
   files); script at `/tmp/shot/shots.mjs`.
+
+## What changed in v1.2 (status colours in the dashboard)
+
+Presentation only — no model, board, number or formula changed. The
+board is byte-identical to v1.1 (`board.json` 395,887 bytes, 197 rows;
+dossier sha256 changed only because the dashboard source it embeds
+changed). New code: `oddsClass()` in `dashboard/app.js` and three
+`.odds-*` classes in `dashboard/app.css`, all applied as classes, never
+inline styles. Colours reuse the existing variables: green `--farm`
+(#3ddc97), amber `--amber` (#f0b429), red `--negative` (#e0655a).
+
+- **Token odds (ever and next 12 months)** — in the board table's Odds
+  and 12m odds columns AND in the protocol detail dialog's equation:
+  >= 50% green (`.odds-hi`), 30–49% amber (`.odds-mid`), < 30% red
+  (`.odds-lo`). Verified in the browser by computed style, e.g. Sentora
+  Curator 47% amber / 23% red, Polymarket 80% green / 10% red,
+  Veda 60% green / 19% red, Monarq 38% amber / 31% amber.
+- **Farm verdict** — the existing `verdictClass()` is now used in the
+  detail dialog heading ("Farm verdict: X") as well as the board table:
+  Farm now green, Marginal amber, Skip red. `.verdict.skip` changed
+  from grey `--skip` to red `--negative`, so "do not farm" reads as a
+  status. Verified: Skip rows render red in the board.
+- **Detail farm equation** — Net of fees, Net after T-bill and Net per
+  hour use the existing `.pos`/`.neg` classes: >= 0 green, < 0 red.
+  Modelled drop, Fees, At risk, Hands-on and Break-even stay neutral.
+  Verified for Sentora Curator: Net of fees +$2.81 green, Net after
+  T-bill -$89.50 red, Net per hour -$32.54 red.
+- **Deliberately not coloured:** TVL, Value if launches, Implied value,
+  Implied P25–P75 / P10–P90 (estimates, not statuses) and the validation
+  numbers on the cover. Verified neutral (ink colour) in the browser.
+  The 7d change and the sensitivity table were already coloured in v1.1
+  and are unchanged.
+
+## Kit local checks (2026-12-08, v1.2, all passed)
+
+- `main.ts` runs in ~4 s (limit 120 s), stdlib only, no network.
+- Two runs byte-identical (`diff -r out out2` clean; dossier sha256
+  `21507519c3b1ed87bb2d10d870d36a1dce57e0df908fb860bc4b218c8fb10ad5`
+  in both).
+- Board gate (independent checker, `/tmp/kit-checks-v11.ts`): 197 rows,
+  ranks 1–197 in order, implied non-increasing, watchlist 40/40,
+  accounting 758 = 197 + 416 + 145, farm 56/129/12 — all 22 checks PASS.
+- Dossier: byte-identical to a fresh `buildDossier` call (718,729
+  bytes, ≤ 1.5 MiB); dossier text 47,000 bytes (cap 65,536).
+- Dashboard: 46,737 bytes total (< 64 KiB); no `http://` or `https://`
+  strings in any dashboard file.
+- Screenshots: each ≤ 512 KiB, 1440x900 — 1-board.png 161,044 B,
+  2-detail.png 234,134 B, 3-filtered.png 161,521 B. Real renders of
+  the v1.2 dashboard in headless Chromium (Puppeteer through the hatch
+  sandbox binary, pipe mode; script at `/tmp/shot/shots.mjs`).
+  2-detail.png is framed on the dialog's farm section (the dialog is
+  1,973 px tall inside an 808 px viewport, so the odds rows at the top
+  and the farm equation cannot share one 1440x900 frame): it shows the
+  coloured verdict and farm nets; the coloured odds are shown in
+  1-board.png and were verified by computed style in the dialog itself
+  (Sentora 47% amber, 23% red).
+- Dashboard recompute check: the detail view recomputes implied value
+  from TVL x fitted multiple x odds in the browser and matches
+  board.json (verified for Sentora Curator: $24.1M ✓, visible in
+  2-detail.png).
+- v1.2 is NOT pushed to GitHub and NOT submitted to make.fun yet.
