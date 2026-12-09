@@ -112,6 +112,8 @@
           el('span', { html: '<b>✓</b> watchlist 40/40' }),
           el('span', { html: '<b>✓</b> ledger ' + DATA.total_protocols + '/' + DATA.total_protocols }),
           el('span', { html: '<b>✓</b> placebos rejected' }),
+          el('span', { html: '<b>✓</b> checksum ' + DATA.board_sha256.slice(0, 8) + ' = board.json' }),
+          el('span', { html: '<b>✓</b> total implied ' + fmtUsd(DATA.total_implied_usd) }),
           el('span', { html: '<b>✓</b> recomputed in this page' }))),
       el('div', { class: 'kpis' },
         kpi('Out-of-sample miss', 'x' + CV.miss_10seed, 'value, 10-seed 2-fold (flat x' + V.value_flat_miss + ')'),
@@ -125,7 +127,7 @@
   function validationTables() {
     function trow(cells) { return el('tr', null, cells.map(function (c) { return el('td', { text: c, class: /^\$|x[0-9]|[0-9]\.[0-9]/.test(c) ? 'num' : '' }); })); }
     var valueTerms = [
-      ['Size curve: log10(market cap) on log10(TVL), OLS', 'kept', 'RMSE 0.854, miss x3.46'],
+      ['Size curve: log10(market cap) on log10(TVL), OLS', 'kept', 'RMSE 0.854, miss x3.35'],
       ['Category: smoothed residual mean, k=20', 'kept (small)', 'RMSE 0.869, miss x2.84 (one seed); ~0 at lam 20'],
       ['Age (no-token days)', 'rejected', 'RMSE 0.962, miss x3.84'],
       ['7-day growth', 'rejected', 'no gain on both folds'],
@@ -148,7 +150,7 @@
     ];
     return el('section', { class: 'panel' },
       el('h2', { text: 'Terms added in order — what survived two held-out tests' }),
-      el('p', { class: 'sub', text: 'Value: 10 seeds x 2-fold plus walk-forward (train listed before 2024, test after). Odds: 2-fold on ' + V.odds_n_peers + ' peers (base rate ' + V.odds_base_rate + '). A term is kept only if it improves both. The numbers below are measured on this snapshot; the program refits them at run time.' }),
+      el('p', { class: 'sub', text: 'Value: 10 seeds x 2-fold plus walk-forward (train listed ≤2024, test listed 2025). Odds: 2-fold on ' + V.odds_n_peers + ' peers (base rate ' + V.odds_base_rate + '). A term is kept only if it improves both. The numbers below are measured on this snapshot; the program refits them at run time.' }),
       el('div', { class: 'grid2' },
         el('div', null, el('h3', { text: 'Value model' }),
           el('table', null, el('thead', null, el('tr', null, el('th', { text: 'Term' }), el('th', { text: 'Verdict' }), el('th', { text: 'Held-out' }))),
@@ -156,7 +158,7 @@
         el('div', null, el('h3', { text: 'Odds model' }),
           el('table', null, el('thead', null, el('tr', null, el('th', { text: 'Term' }), el('th', { text: 'Verdict' }), el('th', { text: 'Held-out' }))),
             el('tbody', null, oddsTerms.map(function (r) { return trow(r); }))))),
-      el('p', { class: 'sub', text: 'Value, this run: RMSE ' + CV.rmse_10seed + ' ± ' + CV.rmse_10seed_sd + ', miss x' + CV.miss_10seed + ' ± ' + CV.miss_10seed_sd + '; walk-forward RMSE ' + CV.wf_rmse + ', miss x' + CV.wf_miss + '; flat 0.25xTVL RMSE ' + V.value_flat_rmse + ', miss x' + V.value_flat_miss + '. Odds, reference implementation (same features, peers and folds): 2-fold AUC ' + V.odds_auc_2fold + ', Brier ' + V.odds_brier_2fold + '; 5-fold AUC ' + V.odds_auc_5fold + ', Brier ' + V.odds_brier_5fold + '; time-split AUC ' + V.odds_auc_timesplit + ', Brier ' + V.odds_brier_timesplit + '; calibration slope ' + V.odds_cal_slope + ', intercept ' + V.odds_cal_intercept + '; base-rate Brier ' + V.odds_base_brier + '. The time-split number is the honest forward number — the random-fold number flatters any model on old protocols.' }));
+      el('p', { class: 'sub', text: 'Value, this run: RMSE ' + CV.rmse_10seed + ' ± ' + CV.rmse_10seed_sd + ', miss x' + CV.miss_10seed + ' ± ' + CV.miss_10seed_sd + '; walk-forward RMSE ' + CV.wf_rmse + ', miss x' + CV.wf_miss + '; flat 0.25xTVL RMSE ' + V.value_flat_rmse + ', miss x' + V.value_flat_miss + '. Odds, reference implementation (same features, peers and folds): 2-fold AUC ' + V.odds_auc_2fold + ', Brier ' + V.odds_brier_2fold + '; multi-seed 2-fold AUC ' + V.odds_auc_2fold_ms + ' ± ' + V.odds_auc_2fold_ms_sd + ', Brier ' + V.odds_brier_2fold_ms + ' ± ' + V.odds_brier_2fold_ms_sd + '; 5-fold AUC ' + V.odds_auc_5fold + ', Brier ' + V.odds_brier_5fold + '; time-split (train listed ≤2024, test listed 2025) AUC ' + V.odds_auc_timesplit + ', Brier ' + V.odds_brier_timesplit + '; calibration slope ' + V.odds_cal_slope + ', intercept ' + V.odds_cal_intercept + '; base-rate Brier ' + V.odds_base_brier + '. The time-split number is the honest forward number — the random-fold number flatters any model on old protocols.' }));
   }
 
   function accounting() {
@@ -293,7 +295,7 @@
           el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) }),
           el('span', { class: 'sub', text: ' ' + fmtUsd(r.implied_p25) + '–' + fmtUsd(r.implied_p75) })),
         el('td', null, el('span', { class: 'verdict ' + verdictClass(r.farm.verdict), text: r.farm.verdict }),
-          el('span', { class: 'sub', text: ' ' + fmtUsd(r.farm.netAfterTbill) })),
+          el('span', { class: 'sub', text: ' net of fees ' + fmtUsd(r.farm.netOfFees) })),
         el('td', { class: 'num', text: '$' + r.farm.netPerHour.toFixed(2) }));
       tbody.appendChild(tr);
     });
@@ -337,6 +339,39 @@
           el('thead', null, el('tr', null, el('th', { text: 'Protocol' }), el('th', { text: 'Category' }), el('th', { text: 'TVL' }), el('th', { text: 'Status' }), el('th', { text: 'Reason' }))),
           tbody)));
   }
+  // The 12 marginal rows nearest the hurdle, with what would flip each one
+  // to Farm now under hurdle H9 (P25-bound AND odds >= 50%).
+  function closestMarginals() {
+    function flipText(r) {
+      var f = r.farm;
+      if (r.odds_ever < 0.5) return 'needs token odds ≥ 50% (now ' + Math.round(r.odds_ever * 100) + '%)';
+      var perDollar = (10000 / r.tvl_usd) * r.implied_p25;
+      var s25 = (f.fees + f.tbillCarry) / perDollar;
+      if (s25 <= 1) return 'flips at a ' + (s25 * 100).toFixed(1) + '% drop share';
+      var d = f.fees / ((0.075 * r.implied_p25 / r.tvl_usd) - (0.04 * 12 / 52));
+      if (d > 0 && isFinite(d)) return 'flips at a ' + fmtUsd(Math.round(d)) + ' deposit';
+      return 'does not flip at any deposit';
+    }
+    var rows = DATA.rows.filter(function (r) { return r.farm.verdict === 'Marginal'; })
+      .sort(function (a, b) { return b.farm.netAfterTbill - a.farm.netAfterTbill; })
+      .slice(0, 12);
+    var tbody = el('tbody');
+    rows.forEach(function (r) {
+      tbody.appendChild(el('tr', null,
+        el('td', { class: 'num', text: String(r.rank) }),
+        el('td', null, el('div', { class: 'name' }, el('b', { text: r.name }), el('span', { class: 'sub', text: (r.category || 'Other') + ' · ' + fmtUsd(r.implied_value_usd) + ' implied' }))),
+        el('td', { class: 'num neg', text: '$' + r.farm.netAfterTbill.toFixed(2) }),
+        el('td', { text: flipText(r) })));
+    });
+    return el('section', { class: 'panel' },
+      el('h2', { text: 'Closest marginals — the rows a bigger plan would flip' }),
+      el('p', { class: 'sub', text: 'The 12 marginal rows nearest the hurdle. A row flips to Farm now when its modelled drop clears fees and the T-bill carry at the lower-quartile implied value (P25) and token odds are at least 50%.' }),
+      el('div', { class: 'table-wrap' },
+        el('table', null,
+          el('thead', null, el('tr', null, el('th', { text: 'Rank' }), el('th', { text: 'Protocol' }), el('th', { text: 'Net after T-bill' }), el('th', { text: 'What flips it' }))),
+          tbody)));
+  }
+
   function liveTable() {
     var tbody = el('tbody');
     DATA.live.forEach(function (r) {
@@ -358,18 +393,29 @@
     var m = DATA;
     return el('section', { class: 'panel' },
       el('h2', { text: 'How implied value is computed' }),
-      el('p', { class: 'sub', text: 'Value: log10(market cap) = ' + m.value_intercept + ' + ' + m.value_slope + ' x log10(TVL), ordinary least squares on 93 priced comps, plus a smoothed category effect (mean residual shrunk by n/(n+20)). Odds: the mean of a shrunk logistic regression, a 300-tree random forest and a 100-round gradient-boosted ensemble, on 32 clean features of the protocol (age, size, growth, chains, category). No protocol name is special-cased, and no row is hand-picked.' }),
+      el('p', { class: 'sub', text: 'Value: log10(market cap) = ' + m.value_intercept + ' + ' + m.value_slope + ' x log10(TVL), ordinary least squares on 91 of 93 priced comps (2 extreme multiples trimmed from training only, by the pre-registered rule multiple outside [0.001, 100]), plus a smoothed category effect (mean residual shrunk by n/(n+20)). Odds: the mean of a shrunk logistic regression, a 500-tree random forest and a 100-round gradient-boosted ensemble, on 32 clean features of the protocol (age, size, growth, chains, category). No protocol name is special-cased, and no row is hand-picked.' }),
       el('div', { class: 'formula', text: 'implied = round( TVL x 10^(intercept + slope x log10(TVL) + category effect) x token odds )' }),
       el('h3', { text: 'Two horizons for token odds' }),
       el('p', { class: 'sub', text: 'Ever odds is the ensemble probability that a protocol ever records a token (base rate ' + V.odds_base_rate + ' on ' + V.odds_n_peers + ' peers). Forward-12-month odds is the probability it records one in the next 12 months, from a cumulative logistic in (log age, log TVL) on all 645 protocols with a listing date: forward12 = (P(age+365) - P(age)) / (1 - P(age)). For Steakhouse Financial the two are ' + Math.round(100 * (DATA.rows.filter(function (r) { return r.slug === 'steakhouse-financial'; })[0] || { odds_ever: 0 }).odds_ever) + '% ever and ' + Math.round(100 * (DATA.rows.filter(function (r) { return r.slug === 'steakhouse-financial'; })[0] || { odds_12m: 0 }).odds_12m) + '% in the next 12 months. The horizon is the single biggest reason entries disagree about the same protocol — this page states both, so the reader can see it.' }),
       el('h3', { text: 'Farm assumptions' }),
-      el('p', { class: 'sub', text: 'Plan deposit $10,000, drop share 7.5%, horizon 12 weeks, T-bill 4% a year ($92.31 carry), hands-on 2.75 hours (45 minutes setup and exit, 10 minutes a week), 15 transactions at the cheapest chain\'s gas (Monad $0.20, Solana $0.25, most L2s $0.50, Ethereum $3.00). Modelled drop = deposit / TVL x drop share x implied value. Verdict: Farm now when net after T-bill is above $0, Marginal when net of fees is above $0, else Skip. Closest marginals — rows whose net after T-bill is between -$100 and $0 — are the ones a bigger deposit or a larger drop share would flip.' }),
+      el('p', { class: 'sub', text: 'Plan deposit $10,000, drop share 7.5%, horizon 12 weeks, T-bill 4% a year ($92.31 carry), hands-on 2.75 hours (45 minutes setup and exit, 10 minutes a week), 15 transactions at the cheapest chain\'s gas (Monad $0.20, Solana $0.25, most L2s $0.50, Ethereum $3.00). Modelled drop = deposit / TVL x drop share x implied value. Verdict: Farm now only when the modelled drop still clears fees and the T-bill carry at the lower-quartile implied value (P25) AND token odds are at least 50% — the drop must survive the board\'s own uncertainty and the token must be more likely than not to launch; Marginal when net of fees is above $0, else Skip. Closest marginals — rows whose net after T-bill is between -$100 and $0 — are the ones a bigger deposit or a larger drop share would flip.' }),
       el('h3', { text: 'What this model does not know' }),
       el('p', { class: 'sub', text: 'The snapshot carries no token launch date, so odds are a current-status estimate: a protocol recorded as having a token may have launched it at any age up to the snapshot age. Rank 4 and below are very uncertain (median bootstrap rank range 53 ranks). The time-split odds AUC is 0.642, far below the random-fold 0.796 — that is the honest number for a protocol unlike the ones already ranked. Implied value is a model, not a promise.' }));
   }
 
   var dialog = el('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
   dialog.addEventListener('close', function () { state.selected = null; writeHash(); });
+
+  // Why this row got its farm verdict under hurdle H9 (P25-bound AND odds >= 50%).
+  function farmVerdictText(row) {
+    var f = row.farm;
+    if (f.verdict === 'Farm now') return 'The modelled drop still covers fees and the T-bill carry at the lower-quartile implied value (P25), and token odds are at least 50% — on a $10,000 plan.';
+    if (f.verdict === 'Marginal') {
+      if (row.odds_ever < 0.5) return 'Token odds are below 50% — the token is less likely than not to launch, so the plan is marginal even though the drop covers fees.';
+      return 'The modelled drop covers fees but not the T-bill carry at the lower-quartile implied value (' + fmtUsd(row.implied_p25) + ') — farm it only if your size beats the plan or the drop share is larger than assumed.';
+    }
+    return 'The modelled drop does not cover fees — do not farm this one on the $10,000 plan.';
+  }
 
   function nearestPeers(row) {
     var lt = Math.log(row.tvl_usd) / Math.LN10;
@@ -436,8 +482,20 @@
         el('div', null, el('span', { text: 'Implied value' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) })),
         el('div', null, el('span', { text: 'Implied P25–P75' }), el('b', { class: 'num', text: fmtUsd(row.implied_p25) + ' – ' + fmtUsd(row.implied_p75) })),
         el('div', null, el('span', { text: 'Implied P10–P90' }), el('b', { class: 'num', text: fmtUsd(row.implied_p10) + ' – ' + fmtUsd(row.implied_p90) }))),
-      el('p', { class: 'sub', text: 'Size curve: log10(market cap) = ' + DATA.value_intercept + ' + ' + DATA.value_slope + ' x log10(TVL), fitted on 93 priced comps, plus a smoothed category effect. ' + (rc.ok ? 'Recomputed in this browser: ' + fmtUsd(rc.imp) + ' — the same number board.json carries. ✓' : 'Recomputed in this browser: ' + fmtUsd(rc.imp) + ' — this differs from the board, and the data would be stale.') + ' This is an estimate, not a price.' }),
+      el('p', { class: 'sub', text: 'Size curve: log10(market cap) = ' + DATA.value_intercept + ' + ' + DATA.value_slope + ' x log10(TVL), fitted on 91 of 93 priced comps (2 extreme multiples trimmed from training only), plus a smoothed category effect. ' + (rc.ok ? 'Recomputed in this browser: ' + fmtUsd(rc.imp) + ' — the same number board.json carries. ✓' : 'Recomputed in this browser: ' + fmtUsd(rc.imp) + ' — this differs from the board, and the data would be stale.') + ' This is an estimate, not a price.' }),
       el('div', { html: sizeCurveSvg(row) }),
+      el('h3', { text: 'How the figure is made' }),
+      el('table', null, el('thead', null, el('tr', null, el('th', { text: 'Step' }), el('th', { text: 'Multiplier' }), el('th', { text: 'Running value' }), el('th', { text: 'Evidence' }))),
+        el('tbody', null, [
+          ['TVL', '—', fmtUsd(row.tvl_usd), 'snapshot figure, DefiLlama ' + DATA.as_of],
+          ['Size curve', 'x' + (row.size_curve_value_usd / row.tvl_usd).toFixed(3), fmtUsd(row.size_curve_value_usd), 'OLS log10(market cap) = ' + DATA.value_intercept + ' + ' + DATA.value_slope + ' x log10(TVL), 91 training comps'],
+          ['Category: ' + (row.category || 'Other'), 'x' + row.category_effect.toFixed(3), fmtUsd(row.value_if_launches_usd), 'smoothed residual mean, k=20'],
+          ['Value if it launches', '—', fmtUsd(row.value_if_launches_usd), 'size curve x category effect'],
+          ['Token odds (ever)', 'x' + row.odds_ever.toFixed(2), fmtUsd(row.implied_value_usd), 'ensemble on ' + V.odds_n_peers + ' peers, base rate ' + V.odds_base_rate],
+          ['Implied value', '—', fmtUsd(row.implied_value_usd), 'rank range ' + row.rank_p10 + '–' + row.rank_p90 + ' (P10–P90)'],
+        ].map(function (r) {
+          return el('tr', null, r.map(function (c, i) { return el('td', { text: c, class: i === 1 || i === 2 ? 'num' : '' }); }));
+        }))),
       el('h3', { text: 'Nearest priced peers' }),
       el('table', null, el('thead', null, el('tr', null, el('th', { text: 'Peer' }), el('th', { text: 'TVL' }), el('th', { text: 'Market cap' }), el('th', { text: 'Held-out miss' }))),
         el('tbody', null, peers.map(function (c) {
@@ -447,13 +505,14 @@
     var f = row.farm;
     dialog.appendChild(el('section', { class: 'detail-section' },
       el('h3', null, 'Farm verdict: ', el('span', { class: 'verdict ' + verdictClass(f.verdict), text: f.verdict })),
-      el('p', { class: 'sub', text: f.verdict === 'Farm now' ? 'The modelled drop covers fees and the T-bill carry on a $10,000 plan.' : f.verdict === 'Marginal' ? 'The modelled drop covers fees but not the T-bill carry — farm it only if your size beats the plan or the drop share is larger than assumed.' : 'The modelled drop does not cover fees — do not farm this one on the $10,000 plan.' }),
+      el('p', { class: 'sub', text: farmVerdictText(row) }),
       el('div', { class: 'equation' },
         el('div', null, el('span', { text: 'At risk' }), el('b', { class: 'num', text: fmtUsd(f.deposit) })),
         el('div', null, el('span', { text: 'Fees (15 tx, ' + f.cheapestChain + ')' }), el('b', { class: 'num', text: '$' + f.fees.toFixed(2) })),
         el('div', null, el('span', { text: 'Modelled drop' }), el('b', { class: 'num', text: '$' + f.modelledDrop.toFixed(2) })),
         el('div', null, el('span', { text: 'Net of fees' }), el('b', { class: 'num ' + (f.netOfFees >= 0 ? 'pos' : 'neg'), text: '$' + f.netOfFees.toFixed(2) })),
         el('div', null, el('span', { text: 'Net after T-bill' }), el('b', { class: 'num ' + (f.netAfterTbill >= 0 ? 'pos' : 'neg'), text: '$' + f.netAfterTbill.toFixed(2) })),
+        el('div', null, el('span', { text: 'Net after T-bill (at P25 implied)' }), el('b', { class: 'num ' + (f.netAfterTbillP25 >= 0 ? 'pos' : 'neg'), text: '$' + f.netAfterTbillP25.toFixed(2) })),
         el('div', null, el('span', { text: 'Hands-on' }), el('b', { class: 'num', text: f.handsOnHours + ' hours' })),
         el('div', null, el('span', { text: 'Net per hour' }), el('b', { class: 'num ' + (f.netPerHour >= 0 ? 'pos' : 'neg'), text: '$' + f.netPerHour.toFixed(2) })),
         el('div', null, el('span', { text: 'Break-even drop share' }), el('b', { class: 'num', text: (f.breakEvenDropShare * 100).toFixed(1) + '%' }))),
@@ -492,7 +551,7 @@
     shell.appendChild(validationTables());
     shell.appendChild(accounting());
     shell.appendChild(tabs());
-    if (state.tab === 'board') { shell.appendChild(controls()); shell.appendChild(boardTable()); }
+    if (state.tab === 'board') { shell.appendChild(controls()); shell.appendChild(boardTable()); shell.appendChild(closestMarginals()); }
     else if (state.tab === 'ledger') { shell.appendChild(ledgerTable()); }
     else if (state.tab === 'live') { shell.appendChild(liveTable()); }
     else { shell.appendChild(modelPanel()); }

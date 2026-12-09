@@ -11,12 +11,15 @@
 // data and BUILD_NOTES.md); the program itself refits every term at run
 // time, so a second run on the same snapshot writes byte-identical output.
 //
-// Value (fitted at run time, 93 priced comps):
+// Value (fitted at run time, 93 priced comps, 91 in training):
 //   log10(market cap) = a + b * log10(TVL), ordinary least squares.//   A category term is added only as a smoothed residual mean:
 //   effect_c = sum(residuals in c) / (n_c + 20), shrunk toward zero.
 //   Intervals come from the residual quantiles of the full fit.
-//   Held-out, 10 seeds x 2-fold: RMSE 0.854 +- 0.022 log10, median miss
-//   x3.46 +- 0.29. Walk-forward (train listed before 2024, test after):
+//   Two extreme-multiple comps (market-cap/TVL multiple outside [0.001,
+//   100]: Obol 0.0006x, Rain 400x) are dropped from TRAINING sets only, by
+//   a pre-registered rule; evaluation stays on all 93 comps. Held-out,
+//   10 seeds x 2-fold: RMSE 0.854 +- 0.008 log10, median miss
+//   x3.35 +- 0.19. Walk-forward (train listed <=2024, test listed 2025):
 //   RMSE 0.927, miss x3.35. LOO interval coverage P25-P75 0.48, P10-P90 0.76.
 //   Terms tested and rejected (they did not improve both folds and the
 //   walk-forward): age, 7-day growth, chain count, chain-Ethereum, a
@@ -27,11 +30,12 @@
 // Odds (fitted at run time, 517 peers: the 197-row board with a listing
 // date, plus every token-recorded protocol with a listing date; base rate
 // 0.632): the mean of three models on the same 32 clean features —
-// logistic regression (L2-shrunk), a random forest (300 trees, seeded)
+// logistic regression (L2-shrunk), a random forest (500 trees, seeded)
 // and a gradient-boosted tree ensemble (100 rounds, lr 0.08, depth 3).
 // Reference implementation, same features/peers/folds, 2-fold: AUC 0.796,
-// Brier 0.176; 5-fold AUC 0.818, Brier 0.166; time-split (train before 2024,
-// test after) AUC 0.642, Brier 0.230 — the honest forward number, which is
+// Brier 0.176; multi-seed 2-fold AUC 0.789 +- 0.010, Brier 0.179 +- 0.005;
+// 5-fold AUC 0.818, Brier 0.166; time-split (train listed <=2024, test
+// listed 2025) AUC 0.642, Brier 0.230 — the honest forward number, which is
 // why the dashboard reports both. Calibration slope 1.05, intercept 0.02.
 // (v1 measured 0.788 / 0.178 / 0.677 on its own board's 513 peers.)
 // A second horizon, forward-12-month odds, comes from a cumulative
@@ -45,8 +49,12 @@
 //   plan deposit $10,000, drop share 7.5%, horizon 12 weeks, T-bill 4% a
 //   year ($92.31 carry on $10,000 for 12 weeks), hands-on 2.75 hours.
 //   modelled drop = deposit / TVL x drop share x implied value.
-//   fees = 15 transactions x the cheapest chain's gas. Verdict: Farm now
-//   when net after T-bill > 0; Marginal when net of fees > 0; else Skip.
+//   fees = 15 transactions x the cheapest chain's gas. Verdict (v1.3,
+//   hurdle H9): Farm now only when BOTH (i) the modelled drop still clears
+//   fees and the T-bill carry at the board's own lower-quartile implied
+//   value (P25) and (ii) token odds are at least 50% — the drop must
+//   survive the board's own uncertainty and the token must be more likely
+//   than not to launch; Marginal when net of fees > 0; else Skip.
 //   Break-even drop share and a TVL exit trigger (15% below snapshot TVL)
 //   are computed per row.
 //
@@ -78,7 +86,7 @@ export interface Snapshot {
   watchlist: string[];
 }
 
-export const MODEL_VERSION = 'radar-2.1';
+export const MODEL_VERSION = 'radar-2.2';
 export const EARLY_ROWS = 138;
 export const LIVE_ROWS = 24;
 export const UNKNOWN_AGE_DAYS = 365;
@@ -189,6 +197,20 @@ export function pricedComps(snapshot: Snapshot): SnapshotProtocol[] {
   );
 }
 
+/** Pre-registered outlier rule (Track C): a priced comp whose market-cap/TVL
+ * multiple sits outside [0.001, 100] is dropped from TRAINING sets only —
+ * never from evaluation. On this snapshot: Obol (0.0006x) and Rain (400x). */
+export function isOutlierComp(p: SnapshotProtocol): boolean {
+  const mult = p.mcap_usd! / p.tvl_usd;
+  return mult < 0.001 || mult > 100;
+}
+
+/** The training comps: priced comps minus the pre-registered outliers.
+ * Evaluation always uses all priced comps. */
+export function trainComps(comps: SnapshotProtocol[]): SnapshotProtocol[] {
+  return comps.filter((p) => !isOutlierComp(p));
+}
+
 function olsFit(xs: number[], ys: number[]): { intercept: number; slope: number } {
   const n = xs.length;
   const mx = xs.reduce((a, b) => a + b, 0) / n;
@@ -252,11 +274,13 @@ export function valueIf(model: ValueModel, p: SnapshotProtocol): number {
   return Math.max(1, Math.round(10 ** valueIfLog(model, p)));
 }
 
-/** Leave-one-out predictions for the comps, for the nearest-peer held-out miss. */
+/** Leave-one-out predictions for the comps, for the nearest-peer held-out miss.
+ * Each training set is trimmed by the pre-registered outlier rule; every comp
+ * is still predicted and evaluated. */
 export function looValuePredictions(comps: SnapshotProtocol[]): number[] {
   return comps.map((_, i) => {
     const rest = comps.filter((__, j) => j !== i);
-    const m = fitValue(rest);
+    const m = fitValue(trainComps(rest));
     return valueIf(m, comps[i]!);
   });
 }
@@ -383,7 +407,7 @@ interface Binning {
   binOf: number[][];
 }
 
-/** Quantile bins per feature, from the training rows only. Binning is what keeps a 300-tree forest fast enough for a 120-second run. */
+/** Quantile bins per feature, from the training rows only. Binning is what keeps a 500-tree forest fast enough for a 120-second run. */
 function makeBinning(X: number[][]): Binning {
   const d = X[0]!.length;
   const edges: number[][] = [];
@@ -614,7 +638,7 @@ export interface OddsModel {
 
 export function fitOdds(X: number[][], y: number[], rng: () => number): OddsModel {
   const logreg = fitLogReg(X, y, 1.0);
-  const forest = trainForest(X, y, 300, 3, rng);
+  const forest = trainForest(X, y, 500, 3, rng);
   const boost = trainBoost(X, y, 100, 0.08, rng);
   return { logreg, forest, boost, baseRate: y.reduce((a, b) => a + b, 0) / y.length };
 }
@@ -682,6 +706,9 @@ export interface FarmEconomics {
   netOfFees: number;
   tbillCarry: number;
   netAfterTbill: number;
+  /** Net after fees and T-bill carry at the board's own lower-quartile implied
+   * value (P25) — the bound hurdle H9 tests. */
+  netAfterTbillP25: number;
   handsOnHours: number;
   netPerHour: number;
   breakEvenDropShare: number;
@@ -690,24 +717,37 @@ export interface FarmEconomics {
   verdict: 'Farm now' | 'Marginal' | 'Skip';
 }
 
-export function farmEconomics(p: SnapshotProtocol, implied: number): FarmEconomics {
+/** Farm economics for one row. `impliedP25` is the board's own lower-quartile
+ * implied value for the row and `oddsEver` its stored token odds.
+ * Hurdle H9 (v1.3): Farm now requires BOTH (i) the modelled drop still clears
+ * fees and the T-bill carry at the lower-quartile implied value and (ii)
+ * token odds of at least 50%. The checks use the board's stored (rounded)
+ * figures, so the verdict in board.json is exactly reproducible from the
+ * board's own numbers. Marginal when the drop covers fees; else Skip. */
+export function farmEconomics(p: SnapshotProtocol, implied: number, impliedP25: number, oddsEver: number): FarmEconomics {
   const gas = cheapestGas(p);
   const fees = round2(FARM_TX_COUNT * gas.gas);
   const modelledDrop = (PLAN_DEPOSIT / p.tvl_usd) * DROP_SHARE * implied;
-  const netOfFees = modelledDrop - fees;
+  const md = round2(modelledDrop);
+  const netOfFees = md - fees;
   const tbillCarry = round2((PLAN_DEPOSIT * TBILL_RATE * HORIZON_WEEKS) / 52);
   const netAfterTbill = netOfFees - tbillCarry;
+  // P25-bound net: the drop scaled to the lower-quartile implied value.
+  const md25 = md * (impliedP25 / implied);
+  const net25 = md25 - fees - tbillCarry;
   const perUnit = (PLAN_DEPOSIT / p.tvl_usd) * implied;
   const breakEvenDropShare = perUnit > 0 ? (fees + tbillCarry) / perUnit : 1;
-  const verdict: FarmEconomics['verdict'] = netAfterTbill > 0 ? 'Farm now' : netOfFees > 0 ? 'Marginal' : 'Skip';
+  const verdict: FarmEconomics['verdict'] =
+    net25 > 0 && oddsEver >= 0.5 ? 'Farm now' : netOfFees > 0 ? 'Marginal' : 'Skip';
   return {
     deposit: PLAN_DEPOSIT,
     dropShare: DROP_SHARE,
-    modelledDrop: round2(modelledDrop),
+    modelledDrop: md,
     fees,
     netOfFees: round2(netOfFees),
     tbillCarry,
     netAfterTbill: round2(netAfterTbill),
+    netAfterTbillP25: round2(net25),
     handsOnHours: HANDS_ON_HOURS,
     netPerHour: round2(netAfterTbill / HANDS_ON_HOURS),
     breakEvenDropShare: round4(clamp(breakEvenDropShare, 0, 10)),
@@ -779,6 +819,8 @@ export interface BoardRow {
   tier: 'WATCHLIST' | 'EARLY' | 'OFF-LIST';
   age_days: number | null;
   value_if_launches_usd: number;
+  size_curve_value_usd: number;
+  category_effect: number;
   value_multiple: number;
   odds_ever: number;
   odds_12m: number;
@@ -806,6 +848,8 @@ export interface RadarRow {
   age_days: number | null;
   tier: 'WATCHLIST' | 'EARLY' | 'OFF-LIST';
   value_if_launches_usd: number;
+  size_curve_value_usd: number;
+  category_effect: number;
   value_multiple: number;
   odds_ever: number;
   odds_12m: number;
@@ -861,6 +905,10 @@ export interface Validation {
   value_flat_miss: number;
   odds_auc_2fold: number;
   odds_brier_2fold: number;
+  odds_auc_2fold_ms: number;
+  odds_auc_2fold_ms_sd: number;
+  odds_brier_2fold_ms: number;
+  odds_brier_2fold_ms_sd: number;
   odds_auc_5fold: number;
   odds_brier_5fold: number;
   odds_auc_timesplit: number;
@@ -875,9 +923,9 @@ export interface Validation {
 /** Validation numbers measured with the reference implementation (Python, same snapshot, same features, same peers, same folds) — see BUILD_NOTES.md. The TypeScript program refits the same procedures; its own value validation (10-seed CV, walk-forward, LOO coverage) is computed at run time and written into data.js as value_cv. */
 export const VALIDATION_REFERENCE: Validation = {
   value_rmse_10seed: 0.854,
-  value_rmse_10seed_sd: 0.022,
-  value_miss_10seed: 3.46,
-  value_miss_10seed_sd: 0.29,
+  value_rmse_10seed_sd: 0.008,
+  value_miss_10seed: 3.35,
+  value_miss_10seed_sd: 0.19,
   value_wf_rmse: 0.927,
   value_wf_miss: 3.35,
   value_loo_p25_75: 0.48,
@@ -886,6 +934,10 @@ export const VALIDATION_REFERENCE: Validation = {
   value_flat_miss: 4.23,
   odds_auc_2fold: 0.796,
   odds_brier_2fold: 0.176,
+  odds_auc_2fold_ms: 0.789,
+  odds_auc_2fold_ms_sd: 0.01,
+  odds_brier_2fold_ms: 0.179,
+  odds_brier_2fold_ms_sd: 0.005,
   odds_auc_5fold: 0.818,
   odds_brier_5fold: 0.166,
   odds_auc_timesplit: 0.642,
@@ -913,6 +965,8 @@ export interface RadarData {
   source: string;
   floor_usd: number;
   model_version: string;
+  board_sha256: string;
+  total_implied_usd: number;
   watchlist_size: number;
   board_size: number;
   early_size: number;
@@ -982,7 +1036,7 @@ export function valueValidation(snapshot: Snapshot, comps: SnapshotProtocol[]): 
     for (let f = 0; f < 2; f++) {
       const test = folds[f]!;
       const train = folds[1 - f]!;
-      const m = fitValue(train.map((i) => comps[i]!));
+      const m = fitValue(trainComps(train.map((i) => comps[i]!)));
       for (const i of test) pred[i] = valueIf(m, comps[i]!);
     }
     const act = comps.map((p) => p.mcap_usd!);
@@ -991,10 +1045,10 @@ export function valueValidation(snapshot: Snapshot, comps: SnapshotProtocol[]): 
   }
   const mean = (a: number[]): number => a.reduce((x, y) => x + y, 0) / a.length;
   const sd = (a: number[]): number => Math.sqrt(a.reduce((x, y) => x + (y - mean(a)) ** 2, 0) / a.length);
-  // Walk-forward: train listed before 2024-01-01 (age >= 684 days), test after.
+  // Walk-forward: train listed <=2024 (age >= 684 days), test listed 2025.
   const tr = comps.filter((p) => (ageDays(snapshot.as_of, p.listed_at) ?? 0) >= 684);
   const te = comps.filter((p) => (ageDays(snapshot.as_of, p.listed_at) ?? 0) < 684);
-  const wfModel = fitValue(tr);
+  const wfModel = fitValue(trainComps(tr));
   const wfPred = te.map((p) => valueIf(wfModel, p));
   const wfAct = te.map((p) => p.mcap_usd!);
   // LOO interval coverage from residual quantiles.
@@ -1004,7 +1058,7 @@ export function valueValidation(snapshot: Snapshot, comps: SnapshotProtocol[]): 
   let c80 = 0;
   for (let i = 0; i < comps.length; i++) {
     const rest = comps.filter((_, j) => j !== i);
-    const m = fitValue(rest);
+    const m = fitValue(trainComps(rest));
     const lp = log10(looPred[i]!);
     const actual = log10(comps[i]!.mcap_usd!);
     if (actual >= lp + m.q25 && actual <= lp + m.q75) c50++;
@@ -1034,7 +1088,7 @@ export interface BuildResult {
 export function buildRadar(snapshot: Snapshot): BuildResult {
   const rng = mulberry32(SEED);
   const comps = pricedComps(snapshot);
-  const valueModel = fitValue(comps);
+  const valueModel = fitValue(trainComps(comps));
   const looPred = looValuePredictions(comps);
 
   // Odds peers: the board with a listing date, plus every token-recorded protocol with a listing date.
@@ -1076,7 +1130,7 @@ export function buildRadar(snapshot: Snapshot): BuildResult {
   for (let b = 0; b < BOOTSTRAP_VALUE; b++) {
     const idx: number[] = [];
     for (let i = 0; i < comps.length; i++) idx.push(Math.floor(brng() * comps.length));
-    const m = fitValue(idx.map((i) => comps[i]!));
+    const m = fitValue(trainComps(idx.map((i) => comps[i]!)));
     for (let i = 0; i < n; i++) impBoot[b]![i] = valueIf(m, point[i]!.p) * point[i]!.odds;
   }
   for (let b = 0; b < BOOTSTRAP_ODDS; b++) {
@@ -1116,7 +1170,15 @@ export function buildRadar(snapshot: Snapshot): BuildResult {
   const rows: RadarRow[] = point.map((pt, i) => {
     const col = combined.map((row) => row[i]!);
     const rr = rankRange(i);
-    const farm = farmEconomics(pt.p, pt.implied);
+    // The P25 bound and the stored (rounded) odds feed the H9 farm verdict,
+    // so the verdict is reproducible from the board's own numbers.
+    const impliedP25 = Math.max(1, Math.round(qOf(col, 0.25)));
+    const farm = farmEconomics(pt.p, pt.implied, impliedP25, round4(pt.odds));
+    // Size-curve value and category effect, for the "how the figure is made"
+    // table: value if launches = size curve x category effect.
+    const sizeLog = valueModel.intercept + valueModel.slope * log10(pt.p.tvl_usd);
+    const sizeCurveValue = Math.max(1, Math.round(10 ** sizeLog));
+    const catEffect = valueModel.catEffect.get(pt.p.category ?? 'Other') ?? 0;
     return {
       rank: i + 1,
       slug: pt.p.slug,
@@ -1130,6 +1192,8 @@ export function buildRadar(snapshot: Snapshot): BuildResult {
       age_days: ageDays(snapshot.as_of, pt.p.listed_at),
       tier: pt.tier,
       value_if_launches_usd: pt.vif,
+      size_curve_value_usd: sizeCurveValue,
+      category_effect: round4(10 ** catEffect),
       // Full precision here: the dashboard recomputes value_if and implied
       // from these and checks the result. BoardRow rounds them for board.json.
       value_multiple: pt.vif / pt.p.tvl_usd,
@@ -1137,7 +1201,7 @@ export function buildRadar(snapshot: Snapshot): BuildResult {
       odds_12m: pt.o12,
       implied_value_usd: pt.implied,
       implied_p10: Math.max(1, Math.round(qOf(col, 0.1))),
-      implied_p25: Math.max(1, Math.round(qOf(col, 0.25))),
+      implied_p25: impliedP25,
       implied_p75: Math.max(1, Math.round(qOf(col, 0.75))),
       implied_p90: Math.max(1, Math.round(qOf(col, 0.9))),
       rank_p10: rr.p10,
@@ -1203,6 +1267,10 @@ export function buildRadar(snapshot: Snapshot): BuildResult {
     source: snapshot.source.replace('https://api.llama.fi/protocols', 'api.llama.fi/protocols'),
     floor_usd: snapshot.floor_usd,
     model_version: MODEL_VERSION,
+    // Filled in by main.ts from the board.json bytes actually written, so the
+    // integrity strip shows the checksum of the board on disk.
+    board_sha256: '',
+    total_implied_usd: rows.reduce((a, r) => a + r.implied_value_usd, 0),
     watchlist_size: snapshot.watchlist.length,
     board_size: rows.length,
     early_size: rows.filter((r) => r.tier === 'EARLY').length,

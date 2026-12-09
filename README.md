@@ -29,23 +29,28 @@ MAKEFUN_OUTPUT_DIR=out node main.ts --input /path/to/input/snapshot.json
 
 Writes `board.json`, `data.js`, `dashboard/` and `screenshots/` to the output
 directory, then `dossier.json` with the vendored make.fun library. Two runs
-are byte-identical. Runtime is about 4 seconds.
+are byte-identical. Runtime is about 5 seconds.
 
 ## Model
 
-- **Value:** `log10(market cap) = 4.0199 + 0.387 x log10(TVL)`, ordinary least
-  squares on 93 priced comps, plus a smoothed category effect (mean residual
-  shrunk by n/(n+20)). Intervals from leave-one-out residual quantiles.
-- **Odds:** the mean of a shrunk logistic regression, a 300-tree random
+- **Value:** `log10(market cap) = 3.2599 + 0.4862 x log10(TVL)`, ordinary least
+  squares on 91 of 93 priced comps (2 extreme multiples trimmed from
+  training only, by the pre-registered rule multiple outside [0.001, 100]:
+  Obol 0.0006x, Rain 400x; evaluation stays on all 93), plus a smoothed
+  category effect (mean residual shrunk by n/(n+20)). Intervals from
+  leave-one-out residual quantiles.
+- **Odds:** the mean of a shrunk logistic regression, a 500-tree random
   forest and a 100-round gradient-boosted ensemble, on 32 clean features
   (age, size, growth, chains, category). Peers: the 197-row board plus all
-  token-recorded protocols with a listing date (517 peers, base rate 0.632).
+  token-recorded protocols with a listing date (517 peers, base rate 0.6325).
   Two horizons are reported: ever, and forward-12-month from a cumulative
   logistic in (log age, log TVL).
 - **Farm:** plan deposit $10,000, drop share 7.5%, horizon 12 weeks, T-bill
   4% a year ($92.31 carry), hands-on 2.75 hours, 15 transactions at the
-  cheapest chain's gas. Farm now when net after T-bill is above $0,
-  Marginal when net of fees is above $0, else Skip.
+  cheapest chain's gas. Farm now only when the modelled drop still clears
+  fees and the T-bill carry at the lower-quartile implied value (P25) AND
+  token odds are at least 50%; Marginal when net of fees is above $0, else
+  Skip.
 - **Rank ranges:** bootstrap, 200 value refits + 50 logistic-odds refits
   (forest and boosting held at the point fit), P10–P90 of the rank.
 
@@ -53,12 +58,13 @@ are byte-identical. Runtime is about 4 seconds.
 
 | | |
 |---|---|
-| Value, 10-seed 2-fold | RMSE 0.857 ± 0.041, median miss x3.44 (flat 0.25xTVL: RMSE 0.947, miss x4.23) |
+| Value, 10-seed 2-fold | RMSE 0.859 ± 0.034, median miss x3.44 (flat 0.25xTVL: RMSE 0.947, miss x4.23) |
 | Value, walk-forward 2024 | RMSE 0.922, miss x3.48 |
-| Value, LOO interval coverage | P25–P75 49%, P10–P90 80% (targets 50% / 80%) |
+| Value, LOO interval coverage | P25–P75 47%, P10–P90 76% (targets 50% / 80%) |
 | Odds, 2-fold | AUC 0.796, Brier 0.176 |
+| Odds, multi-seed 2-fold | AUC 0.789 ± 0.010, Brier 0.179 ± 0.005 |
 | Odds, 5-fold | AUC 0.818, Brier 0.166 |
-| Odds, time-split (train before 2024) | AUC 0.642, Brier 0.230 — the honest forward number |
+| Odds, time-split (train listed ≤2024, test listed 2025) | AUC 0.642, Brier 0.230 — the honest forward number |
 | Odds, calibration | slope 1.05, intercept 0.02 |
 
 Terms are kept only if they improve both held-out tests. Rejected: age,
@@ -70,9 +76,9 @@ held-out number.
 
 ## Results on the 2026-11-14 snapshot
 
-- Top 5 implied: Sentora Curator $24.1M, Steakhouse Financial $23.0M,
-  Polymarket International $22.2M, Veda $20.6M, Gauntlet $19.8M.
-- Farm: 56 farm now, 129 marginal, 12 skip of 197.
+- Top 5 implied: Sentora Curator $36.1M, Steakhouse Financial $34.6M,
+  Veda $28.5M, Gauntlet $28.4M, Nonce Capital $21.7M.
+- Farm: 17 farm now, 170 marginal, 10 skip of 197.
 - Accounting: 758 = 197 ranked + 416 live-token + 145 set aside.
 
 ## Files
@@ -81,7 +87,7 @@ held-out number.
 - `lib/model.ts` — value, odds, farm, bootstrap, board, ledger
 - `vendor/makefun-board.ts` — kit library, verbatim
 - `dashboard/` — static page, no network (index.html, app.css, app.js)
-- `screenshots/` — board, protocol detail (Sentora Curator), filtered view (Farm now, sorted by net/hour)
+- `screenshots/` — board, protocol detail (XRPL DEX, first Farm now), filtered view (Farm now)
 - `BUILD_NOTES.md` — build log, validation numbers, kit check results
 
 ## License

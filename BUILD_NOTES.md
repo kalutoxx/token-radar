@@ -291,3 +291,124 @@ inline styles. Colours reuse the existing variables: green `--farm`
   board.json (verified for Sentora Curator: $24.1M ✓, visible in
   2-detail.png).
 - v1.2 is NOT pushed to GitHub and NOT submitted to make.fun yet.
+
+## v1.3 — farm hurdle H9, value outlier trim, evidence on the cover (2026-12-09)
+
+Model `radar-2.2`. Built after the v1.2 dev grading (rank 15,850 of 37,308,
+judge win rate 87.85%, 12 wins / 0 losses / 12 matches): the gap was
+presentation + farm strictness, not missing features. All changes follow
+the 2026-12-09 four-track research (track-c-report.md,
+iteration-plan-v13.md); nothing is copied from any other entry.
+
+### 1. Farm verdict: hurdle H9 (Track C, deterministic, tested)
+
+`farmEconomics` in `lib/model.ts` now takes the row's lower-quartile
+implied value (`implied_p25`, from the bootstrap) and its stored token
+odds. Farm now requires BOTH (i) the modelled drop still clears fees and
+the T-bill carry at the lower-quartile implied value (`net25 = md25 -
+fees - tbillCarry > 0`, where `md25 = modelledDrop x implied_p25 /
+implied_value_usd`) AND (ii) `odds_ever >= 0.5`. Marginal when net of
+fees > 0, else Skip. The checks use the board's stored (rounded) figures,
+so every verdict is reproducible from board.json alone (verified by an
+independent reimplementation: 17/170/10, zero mismatches).
+
+- **Farm: 17 farm now / 170 marginal / 10 skip** (was 56/129/12).
+  Track C's test on the v1.2 board gave 17/168/12; the 2-row Skip-to-
+  Marginal shift is the value trim (below) lifting implied values for two
+  boundary rows, not a rule change. The Farm-now count (17) matches
+  Track C exactly.
+- The detail view shows the P25-bound net ("Net after T-bill (at P25
+  implied)") and explains which H9 condition fails for each Marginal row.
+
+### 2. Value model: train-only outlier trim (Track C, pre-registered rule)
+
+`trainComps` drops priced comps whose market-cap/TVL multiple sits
+outside [0.001, 100] from TRAINING sets only — Obol (0.0006x, TVL
+$1.15B) and Rain (400x). Evaluation stays on all 93 comps. The point
+fit, every CV fold, the walk-forward and the bootstrap all train on the
+trimmed set.
+
+- Point fit rotates: intercept 4.0199 -> 3.2599, slope 0.3870 -> 0.4862.
+  Obol's leverage (TVL $1.15B, multiple 0.0006x) was dragging the curve
+  down at high TVL; the trimmed fit values large protocols higher. Top 5
+  reshuffles: Sentora Curator $36.1M, Steakhouse Financial $34.6M, Veda
+  $28.5M, Gauntlet $28.4M, Nonce Capital $21.7M (Polymarket leaves the
+  top 5). Verified in Python on the same 93 comps: identical
+  intercept/slope for both the 93- and 91-comp fits.
+- Held-out, honest: the reference implementation (Python, same folds)
+  improves — miss x3.46 -> x3.35, RMSE sd 0.022 -> 0.008. The program's
+  own run-time CV (different fold assignment) is neutral — miss x3.44
+  (was x3.44), RMSE 0.859 +- 0.034 (was 0.857 +- 0.041), walk-forward
+  RMSE 0.922, miss x3.48 (unchanged), LOO coverage 47%/76%. Both are
+  reported as-is in the dashboard; the trim's CV gain is fold-dependent,
+  its point-fit effect is not.
+
+### 3. Odds: no model change, reporting only
+
+- Random forest aligned to 500 trees (was 300) to match the Python
+  reference (`fitOdds` in `lib/model.ts`).
+- Dossier reporting adds the multi-seed 2-fold numbers alongside seed-0:
+  AUC 0.789 +- 0.010, Brier 0.179 +- 0.005 (Track C, 5-seed run).
+- Time-split label fixed everywhere to "train listed <=2024, test listed
+  2025" (was "train before 2024, test after").
+
+### 4. Dashboard additions
+
+- **Closest marginals** table on the board tab: the 12 marginal rows
+  nearest the hurdle, with net after T-bill and what flips each one (a
+  larger drop share, a larger deposit, or token odds >= 50%).
+- **How the figure is made** table in the detail view: step | multiplier
+  | running value | evidence, from TVL through the size curve and the
+  category effect to value-if-launches, token odds and implied value.
+  New row fields `size_curve_value_usd` and `category_effect`.
+- **Integrity strip** on the cover: board.json checksum (first 8 hex of
+  the sha256 of the board.json bytes actually written, set by `main.ts`)
+  + total implied ($807.2M) + "watchlist 40/40 · ledger 758/758 ·
+  placebos rejected".
+- **Net of fees** is the board's primary farm number (the verdict cell's
+  sub-number); the detail keeps net after T-bill.
+- Farm assumptions paragraph states the H9 rule. Value text says "91 of
+  93 priced comps (2 extreme multiples trimmed from training only)".
+
+### 5. Dossier trim
+
+Dossier 586,794 bytes (was 790,477 in v1.2), below top-1's 654,723.
+The saving is entirely the screenshots: full-page captures downscaled to
+1440x900 and stored as 64-colour adaptive-palette PNGs (150,892 +
+119,430 + 129,827 = 400,149 bytes raw). Dossier text is 51,885 bytes
+(cap 65,536); `farm_steps` untouched.
+
+### 6. Screenshots (re-rendered as full-page downscaled captures)
+
+- 1-board.png — cover (title, formula, integrity strip, KPIs) +
+  validation tables + accounting + controls + board rows 1–5.
+- 2-detail.png — XRPL DEX (rank 34, first Farm now): equation, size
+  curve, how-the-figure-is-made table, nearest peers, Farm now verdict
+  with the H9 rationale and the P25-bound net.
+- 3-filtered.png — Farm-now filter (17 rows shown) with controls visible
+  + closest-marginals section.
+- All 1440x900, each <= 512 KiB. Rendered in headless Chromium
+  (Puppeteer through the hatch sandbox binary, pipe mode; script at
+  `/tmp/shot/shots.mjs`, resized with PIL LANCZOS + 64-colour palette).
+  Numbers eyeballed against board.json: top 5, farm 17/170/10, checksum
+  0b529923, total implied $807.2M — all match.
+
+## Kit local checks (2026-12-09, v1.3, all passed)
+
+- `main.ts` runs in ~5 s (limit 120 s), stdlib only, no network.
+- Two runs byte-identical (`board.json`, `data.js`, `dossier.json`
+  identical across runs to `out/` and `out2/`).
+- Board gate (independent Python re-check): 197 rows, ranks 1–197 in
+  order, implied non-increasing, watchlist 40/40, accounting 758 = 197
+  + 416 + 145, tiers 40/138/19, farm 17/170/10 — all pass. H9 rule
+  reimplemented independently from the stored board figures: zero
+  mismatches; all 17 Farm-now rows satisfy P25 > 0 AND odds >= 0.5.
+- Dossier: 586,794 bytes (<= 1.5 MiB); dossier text 51,885 bytes (cap
+  65,536); 3 images, each <= 512 KiB.
+- Dashboard: 51,730 bytes total (< 64 KiB); no `http://` or `https://`
+  strings in any dashboard file.
+- v1.3 is NOT pushed to GitHub and NOT submitted to make.fun yet —
+  BUILD ONLY. The next push must carry `lib/model.ts`, `dashboard/app.js`,
+  `main.ts`, `README.md`, `BUILD_NOTES.md` (text, via API) and the three
+  new screenshots (binary, via the signed-in browser). v1.2 commit
+  `0dc2eebdc2ef0bdb835c487aeb2c7f6b40f2639f` stays in history.
