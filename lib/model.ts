@@ -19,8 +19,17 @@
 //   100]: Obol 0.0006x, Rain 400x) are dropped from TRAINING sets only, by
 //   a pre-registered rule; evaluation stays on all 93 comps. Held-out,
 //   10 seeds x 2-fold: RMSE 0.854 +- 0.008 log10, median miss
-//   x3.35 +- 0.19. Walk-forward (train listed <=2024, test listed 2025):
-//   RMSE 0.927, miss x3.35. LOO interval coverage P25-P75 0.48, P10-P90 0.76.
+//   x3.35 +- 0.19. Walk-forward, clean (train listed <=2024, test listed
+//   2025, comps with no listing date excluded from both sides, because a
+//   time split requires known times): RMSE 0.964, miss x2.05 — the
+//   headline. Walk-forward, contaminated (test includes the 22 comps with
+//   no listing date, scored as if listed yesterday): RMSE 0.922, miss
+//   x3.48; those 22 are old, discounted protocols (median multiple 0.11x
+//   vs 0.41x for genuinely-2025 comps) and were 43% of the contaminated
+//   test set. Cutoff sensitivity (clean): 365d x6.55 (n=10), 548d x4.50
+//   (n=20), 684d x2.05 (n=29), 913d x2.23 (n=36). LOO interval coverage
+//   P25-P75 0.48, P10-P90 0.76. The WF-clean correction is a definition
+//   fix, not a refit: same model, same board, same implied values.
 //   Terms tested and rejected (they did not improve both folds and the
 //   walk-forward): age, 7-day growth, chain count, chain-Ethereum, a
 //   quadratic logTVL term, a piecewise slope, Huber loss, quantile loss,
@@ -32,12 +41,17 @@
 // 0.632): the mean of three models on the same 32 clean features —
 // logistic regression (L2-shrunk), a random forest (500 trees, seeded)
 // and a gradient-boosted tree ensemble (100 rounds, lr 0.08, depth 3).
-// Reference implementation, same features/peers/folds, 2-fold: AUC 0.796,
-// Brier 0.176; multi-seed 2-fold AUC 0.789 +- 0.010, Brier 0.179 +- 0.005;
-// 5-fold AUC 0.818, Brier 0.166; time-split (train listed <=2024, test
+// Reference implementation, same features/peers/folds, 2-fold: AUC 0.803,
+// Brier 0.173; multi-seed 2-fold AUC 0.800 +- 0.014, Brier 0.174 +- 0.006;
+// 5-fold AUC 0.810, Brier 0.169; time-split (train listed <=2024, test
 // listed 2025) AUC 0.642, Brier 0.230 — the honest forward number, which is
 // why the dashboard reports both. Calibration slope 1.05, intercept 0.02.
 // (v1 measured 0.788 / 0.178 / 0.677 on its own board's 513 peers.)
+// The reference numbers are the canonical PYTHONHASHSEED=0 measurement of
+// the validate-odds-v11.py protocol (seed 0): without a fixed hash seed
+// the peer row order changes every process and the seed-0 2-fold AUC
+// wanders 0.784–0.808. The v1.1 numbers (0.796 / 0.818) were one such
+// hash-randomized draw of the same protocol; the model is unchanged.
 // A second horizon, forward-12-month odds, comes from a cumulative
 // logistic in (log age, log TVL) on all 645 protocols with a listing date:
 // forward12 = (P(age+365) - P(age)) / (1 - P(age)).
@@ -86,7 +100,7 @@ export interface Snapshot {
   watchlist: string[];
 }
 
-export const MODEL_VERSION = 'radar-2.2';
+export const MODEL_VERSION = 'radar-2.3';
 export const EARLY_ROWS = 138;
 export const LIVE_ROWS = 24;
 export const UNKNOWN_AGE_DAYS = 365;
@@ -786,7 +800,7 @@ function actionFor(p: SnapshotProtocol, chain: string): string {
   return `Deposit $10,000 of USDC into ${name} on ${chain} and keep the position open.`;
 }
 
-/** A protocol's farm plan: eight steps, each an action with a cost and a time, derived from the protocol's own record (category, chains, TVL, age) — never from a hand-written list of names. */
+/** A protocol's farm plan: ten steps, each an action with a cost and a time, derived from the protocol's own record (category, chains, TVL, age) — never from a hand-written list of names. Steps 9–10 (v2.3) are the weekly monitor and the exit execution, added from the existing hands-on schedule and fee table. */
 export function farmSteps(p: SnapshotProtocol, econ: FarmEconomics): FarmStep[] {
   const gas = cheapestGas(p);
   return [
@@ -798,6 +812,8 @@ export function farmSteps(p: SnapshotProtocol, econ: FarmEconomics): FarmStep[] 
     { text: `Stop adding if the protocol's TVL falls below $${econ.exitTvl.toLocaleString('en-US')} (15% below the snapshot) and queue your exit.`, cost: 'nothing to check', time: 'part of the weekly check' },
     { text: `At week ${HORIZON_WEEKS}, unwind in reverse order and move the funds to cold storage.`, cost: `about $${gas.gas.toFixed(2)} of gas`, time: '10 minutes' },
     { text: 'Write the wallet, the dates and every transaction hash in a farm log so you can repeat the position or unwind it.', cost: 'nothing but the log', time: '5 minutes' },
+    { text: `Once a week, check the protocol's TVL against the $${econ.exitTvl.toLocaleString('en-US')} exit trigger and your points balance on its own page, and write both in the farm log; stop adding if TVL falls below the trigger.`, cost: 'nothing to check', time: '15 minutes a week' },
+    { text: 'At exit, unstake or claim through the protocol\'s own app, verify the receipt lands in the farm wallet, and move the funds to cold storage.', cost: `about $${gas.gas.toFixed(2)} of gas`, time: '15 minutes' },
   ];
 }
 
@@ -913,6 +929,9 @@ export interface Validation {
   odds_brier_5fold: number;
   odds_auc_timesplit: number;
   odds_brier_timesplit: number;
+  /** Time-split AUC by test slice (listed year), reference implementation. */
+  odds_ts_auc_2025: number;
+  odds_ts_auc_2026: number;
   odds_cal_slope: number;
   odds_cal_intercept: number;
   odds_base_rate: number;
@@ -932,22 +951,39 @@ export const VALIDATION_REFERENCE: Validation = {
   value_loo_p10_90: 0.76,
   value_flat_rmse: 0.947,
   value_flat_miss: 4.23,
-  odds_auc_2fold: 0.796,
-  odds_brier_2fold: 0.176,
-  odds_auc_2fold_ms: 0.789,
-  odds_auc_2fold_ms_sd: 0.01,
-  odds_brier_2fold_ms: 0.179,
-  odds_brier_2fold_ms_sd: 0.005,
-  odds_auc_5fold: 0.818,
-  odds_brier_5fold: 0.166,
+  odds_auc_2fold: 0.803,
+  odds_brier_2fold: 0.173,
+  odds_auc_2fold_ms: 0.8,
+  odds_auc_2fold_ms_sd: 0.014,
+  odds_brier_2fold_ms: 0.174,
+  odds_brier_2fold_ms_sd: 0.006,
+  odds_auc_5fold: 0.81,
+  odds_brier_5fold: 0.169,
   odds_auc_timesplit: 0.642,
   odds_brier_timesplit: 0.23,
+  odds_ts_auc_2025: 0.586,
+  odds_ts_auc_2026: 0.707,
   odds_cal_slope: 1.05,
   odds_cal_intercept: 0.02,
   odds_base_rate: 0.634,
   odds_n_peers: 516,
   odds_base_brier: 0.232,
 };
+
+export interface WfSensitivity {
+  cutoff_days: number;
+  n_train: number;
+  n_test: number;
+  rmse: number;
+  miss: number;
+}
+
+export interface LooDecile {
+  decile: number;
+  n: number;
+  p25_75: number;
+  p10_90: number;
+}
 
 export interface ValueCv {
   rmse_10seed: number;
@@ -956,8 +992,24 @@ export interface ValueCv {
   miss_10seed_sd: number;
   wf_rmse: number;
   wf_miss: number;
+  /** Walk-forward on the contaminated split (test includes the 22 comps with
+   * missing listed_at, scored as if listed yesterday): 42 train / 51 test. */
+  wf_n_train: number;
+  wf_n_test: number;
+  /** Walk-forward, clean: comps with a missing listed_at are excluded from
+   * both sides of the time split, because a time split requires known times.
+   * Train listed <=2024 (42) / test listed 2025 (29). */
+  wf_clean_rmse: number;
+  wf_clean_miss: number;
+  wf_clean_n_train: number;
+  wf_clean_n_test: number;
+  /** Cutoff sensitivity of the clean walk-forward: train age >= cutoff,
+   * test age < cutoff, known-age comps only. */
+  wf_sensitivity: WfSensitivity[];
   loo_p25_75: number;
   loo_p10_90: number;
+  /** LOO interval coverage by decile of the fitted value (value_if_launches). */
+  loo_deciles: LooDecile[];
 }
 
 export interface RadarData {
@@ -979,6 +1031,9 @@ export interface RadarData {
   validation: Validation;
   value_cv: ValueCv;
   farm_counts: { farm: number; marginal: number; skip: number };
+  /** Odds reliability: predicted vs actual token rate per odds quintile on
+   * the 517 peers, computed at build from the fitted ensemble. */
+  odds_reliability: { bin: number; n: number; predicted: number; actual: number }[];
   rows: RadarRow[];
   live: LiveRow[];
   ledger: LedgerRow[];
@@ -1017,7 +1072,7 @@ function rmseLog(pred: number[], act: number[]): number {
   return Math.sqrt(s);
 }
 
-/** The value model's own validation, computed at run time: 10-seed 2-fold CV (OLS + smoothed category, refit inside each fold), walk-forward 2024, and LOO interval coverage. */
+/** The value model's own validation, computed at run time: 10-seed 2-fold CV (OLS + smoothed category, refit inside each fold), walk-forward 2024 (contaminated and clean), cutoff sensitivity of the clean walk-forward, and LOO interval coverage overall and by value decile. */
 export function valueValidation(snapshot: Snapshot, comps: SnapshotProtocol[]): ValueCv {
   const rng = mulberry32(SEED);
   const rmses: number[] = [];
@@ -1045,15 +1100,46 @@ export function valueValidation(snapshot: Snapshot, comps: SnapshotProtocol[]): 
   }
   const mean = (a: number[]): number => a.reduce((x, y) => x + y, 0) / a.length;
   const sd = (a: number[]): number => Math.sqrt(a.reduce((x, y) => x + (y - mean(a)) ** 2, 0) / a.length);
-  // Walk-forward: train listed <=2024 (age >= 684 days), test listed 2025.
+  // Walk-forward, contaminated (as shipped in v1.2/v1.3): train listed <=2024
+  // (age >= 684 days), test listed 2025. Comps with a missing listed_at get
+  // age 0 here, so they land in the test set as if listed yesterday.
   const tr = comps.filter((p) => (ageDays(snapshot.as_of, p.listed_at) ?? 0) >= 684);
   const te = comps.filter((p) => (ageDays(snapshot.as_of, p.listed_at) ?? 0) < 684);
   const wfModel = fitValue(trainComps(tr));
   const wfPred = te.map((p) => valueIf(wfModel, p));
   const wfAct = te.map((p) => p.mcap_usd!);
-  // LOO interval coverage from residual quantiles.
+  // Walk-forward, clean: a time split requires known times, so comps with a
+  // missing listed_at are excluded from both sides. On this snapshot the 22
+  // unknown-age comps are old, discounted protocols (median multiple 0.11x
+  // vs 0.41x for genuinely-2025 comps) that miss x4.92 under the shipped
+  // model; they were 43% of the contaminated test set and dragged its
+  // median from x2.05 to x3.48. Excluding them is a definition correction,
+  // not a refit: same model, same board, same implied values.
+  const knownAge = (p: SnapshotProtocol): boolean => ageDays(snapshot.as_of, p.listed_at) !== null;
+  const wfSplit = (cutoff: number): { rmse: number; miss: number; nTrain: number; nTest: number } => {
+    const trC = comps.filter((p) => knownAge(p) && ageDays(snapshot.as_of, p.listed_at)! >= cutoff);
+    const teC = comps.filter((p) => knownAge(p) && ageDays(snapshot.as_of, p.listed_at)! < cutoff);
+    const m = fitValue(trainComps(trC));
+    const pr = teC.map((p) => valueIf(m, p));
+    const ac = teC.map((p) => p.mcap_usd!);
+    return { rmse: round4(rmseLog(pr, ac)), miss: round2(medianMiss(pr, ac)), nTrain: trC.length, nTest: teC.length };
+  };
+  const wfClean = wfSplit(684);
+  const wfSensitivity: WfSensitivity[] = [365, 548, 684, 913].map((cutoff) => {
+    const s = wfSplit(cutoff);
+    return { cutoff_days: cutoff, n_train: s.nTrain, n_test: s.nTest, rmse: s.rmse, miss: s.miss };
+  });
+  // LOO interval coverage from residual quantiles, overall and by decile of
+  // the fitted value (value_if_launches under the full point fit).
   const looPred = looValuePredictions(comps);
-  const full = fitValue(comps);
+  const full = fitValue(trainComps(comps));
+  const fitLog = comps.map((p) => log10(valueIf(full, p)));
+  const order = fitLog.map((v, i) => ({ v, i })).sort((a, b) => a.v - b.v);
+  const decileOf = new Array<number>(comps.length).fill(0);
+  order.forEach((o, pos) => {
+    decileOf[o.i] = Math.min(9, Math.floor((pos * 10) / comps.length));
+  });
+  const decStats: { n: number; c50: number; c80: number }[] = Array.from({ length: 10 }, () => ({ n: 0, c50: 0, c80: 0 }));
   let c50 = 0;
   let c80 = 0;
   for (let i = 0; i < comps.length; i++) {
@@ -1061,10 +1147,15 @@ export function valueValidation(snapshot: Snapshot, comps: SnapshotProtocol[]): 
     const m = fitValue(trainComps(rest));
     const lp = log10(looPred[i]!);
     const actual = log10(comps[i]!.mcap_usd!);
-    if (actual >= lp + m.q25 && actual <= lp + m.q75) c50++;
-    if (actual >= lp + m.q10 && actual <= lp + m.q90) c80++;
+    const in50 = actual >= lp + m.q25 && actual <= lp + m.q75;
+    const in80 = actual >= lp + m.q10 && actual <= lp + m.q90;
+    if (in50) c50++;
+    if (in80) c80++;
+    const d = decStats[decileOf[i]!]!;
+    d.n++;
+    if (in50) d.c50++;
+    if (in80) d.c80++;
   }
-  void full;
   return {
     rmse_10seed: round4(mean(rmses)),
     rmse_10seed_sd: round4(sd(rmses)),
@@ -1072,8 +1163,21 @@ export function valueValidation(snapshot: Snapshot, comps: SnapshotProtocol[]): 
     miss_10seed_sd: round2(sd(misses)),
     wf_rmse: round4(rmseLog(wfPred, wfAct)),
     wf_miss: round2(medianMiss(wfPred, wfAct)),
+    wf_n_train: tr.length,
+    wf_n_test: te.length,
+    wf_clean_rmse: wfClean.rmse,
+    wf_clean_miss: wfClean.miss,
+    wf_clean_n_train: wfClean.nTrain,
+    wf_clean_n_test: wfClean.nTest,
+    wf_sensitivity: wfSensitivity,
     loo_p25_75: round2(c50 / comps.length),
     loo_p10_90: round2(c80 / comps.length),
+    loo_deciles: decStats.map((d, i) => ({
+      decile: i + 1,
+      n: d.n,
+      p25_75: d.n === 0 ? 0 : round2(d.c50 / d.n),
+      p10_90: d.n === 0 ? 0 : round2(d.c80 / d.n),
+    })),
   };
 }
 
@@ -1107,6 +1211,19 @@ export function buildRadar(snapshot: Snapshot): BuildResult {
   const X = uniqPeers.map((p) => oddsFeatures(p, snapshot.as_of));
   const y = uniqPeers.map((p) => (isPreToken(p) ? 0 : 1));
   const oddsModel = fitOdds(X, y, rng);
+  // Reliability: the fitted ensemble's predictions on its own peers, split
+  // into quintiles by predicted odds; predicted mean vs actual token rate.
+  const peerPred = uniqPeers.map((p, i) => ({ pred: predictOdds(oddsModel, X[i]!), y: y[i]! }));
+  peerPred.sort((a, b) => a.pred - b.pred);
+  const oddsReliability = [0, 1, 2, 3, 4].map((b) => {
+    const slice = peerPred.slice(Math.floor((b * peerPred.length) / 5), Math.floor(((b + 1) * peerPred.length) / 5));
+    return {
+      bin: b + 1,
+      n: slice.length,
+      predicted: round4(slice.reduce((a, r) => a + r.pred, 0) / Math.max(slice.length, 1)),
+      actual: round4(slice.reduce((a, r) => a + r.y, 0) / Math.max(slice.length, 1)),
+    };
+  });
   const fwd12 = fitForward12(snapshot.protocols.filter((p) => ageDays(snapshot.as_of, p.listed_at) !== null), snapshot.as_of);
 
   // Point estimates.
@@ -1283,6 +1400,7 @@ export function buildRadar(snapshot: Snapshot): BuildResult {
     validation: { ...VALIDATION_REFERENCE, odds_n_peers: uniqPeers.length, odds_base_rate: round4(oddsModel.baseRate) },
     value_cv: valueValidation(snapshot, comps),
     farm_counts: farmCounts,
+    odds_reliability: oddsReliability,
     rows,
     live,
     ledger,

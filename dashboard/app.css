@@ -28,6 +28,9 @@ a{color:var(--accent)}.num{font-family:var(--fn);font-variant-numeric:tabular-nu
 .formula{font-family:var(--fn);font-size:13px;background:var(--surface);border:1px solid var(--border);border-radius:var(--rp);padding:12px 14px;margin:12px 0;overflow-x:auto}
 .strip{display:flex;flex-wrap:wrap;gap:8px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--rp);padding:10px 14px;font-size:13px}
 .strip b{color:var(--farm)}
+.courts{display:flex;flex-wrap:wrap;gap:8px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--rp);padding:10px 14px;font-size:13px;margin-top:12px}
+.courts a{color:var(--accent);text-decoration:none}
+input[type=range]{width:180px;padding:0}
 .panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--rp);padding:16px;margin-top:16px}
 .panel h2{margin-bottom:8px}.panel h3{margin:12px 0 6px}
 table{border-collapse:collapse;width:100%;font-size:14px}
@@ -64,5 +67,7 @@ dialog.detail{background:var(--surface);color:var(--ink);border:1px solid var(--
 dialog::backdrop{background:rgba(0,0,0,.6)}
 .detail-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
 .close{background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);padding:6px 10px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.grid2>div{min-width:0}
+#terms table{table-layout:fixed}
 @media(max-width:900px){.cover,.grid2,.account{grid-template-columns:1fr}.shell{padding:16px}input{width:100%}}
