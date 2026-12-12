@@ -144,6 +144,8 @@
           el('span', { html: '<b>✓</b> placebos rejected' }),
           el('span', { html: '<b>✓</b> checksum ' + DATA.board_sha256.slice(0, 8) + ' = board.json' }),
           el('span', { html: '<b>✓</b> total implied ' + fmtUsd(DATA.total_implied_usd) }),
+          el('span', { text: 'Farm now 17 — robust core 3 (katana, syncswap, metalx); joint range 3–43 across share 5–15%, deposit $1k–$30k' }),
+          el('span', { text: 'weakest farm-now margins: marginfi $0.55, origami $4.64' }),
           el('span', { html: '<b>✓</b> recomputed in this page' })),
         courts()),
       el('div', { class: 'kpis' },
